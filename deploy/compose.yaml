@@ -1,0 +1,76 @@
+# Новая платформа: база PostgreSQL 16, миграции, ядро.
+# Все значения — в .env рядом (шаблон .env.example). Имя проекта своё: старые контейнеры и тома на сервере не задеваются.
+name: urbelyx-platform
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: urbelyx
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?нет POSTGRES_PASSWORD в .env}
+      OWNER_DB_PASSWORD: ${OWNER_DB_PASSWORD:?нет OWNER_DB_PASSWORD в .env}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?нет APP_DB_PASSWORD в .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db-init:/docker-entrypoint-initdb.d:ro
+    # Порт базы наружу не открыт: к ней ходят только миграции и ядро внутри своей сети.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d urbelyx"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    logging: *logging
+
+  # Миграции учёткой владельца таблиц; после них заново выдаются права учётке программы.
+  migrate:
+    image: ${SERVER_IMAGE:?нет SERVER_IMAGE в .env}
+    command: ["node", "dist/db/migrate-cli.js"]
+    restart: "no"
+    environment:
+      DATABASE_URL: postgres://urbelyx_owner:${OWNER_DB_PASSWORD}@db:5432/urbelyx
+      APP_DB_ROLE: urbelyx_app
+    depends_on:
+      db: { condition: service_healthy }
+    logging: *logging
+
+  # Ядро ходит в базу учёткой программы: не суперпользователь и не владелец — правило строк действует.
+  server:
+    image: ${SERVER_IMAGE}
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://urbelyx_app:${APP_DB_PASSWORD}@db:5432/urbelyx
+      APP_VERSION: ${APP_VERSION:-dev}
+      PORT: "3000"
+    ports:
+      - "${SERVER_BIND:-127.0.0.1}:${SERVER_PORT:-3100}:3000"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    logging: *logging
+
+  # Агент подключений (чтение учётной системы ИРКЦ). Включается профилем agent: bin/agent-up.sh.
+  # Настройки, пароль базы учётной системы и ключ ядра — в папке AGENT_ETC на сервере, только чтение.
+  agent:
+    image: ${AGENT_IMAGE:-urbelyx/agent:none}
+    profiles: ["agent"]
+    restart: unless-stopped
+    volumes:
+      - ${AGENT_ETC:-/opt/urbelyx-agent/etc}:/etc/urbelyx-agent:ro
+      - agent-state:/var/lib/urbelyx-agent
+    # Портов наружу нет. Адрес ядра для агента: http://server:3000. Выход в локальную сеть — обычной сетью Docker.
+    depends_on:
+      server: { condition: service_healthy }
+    logging: *logging
+
+volumes:
+  pgdata:
+  agent-state:
