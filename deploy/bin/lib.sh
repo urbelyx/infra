@@ -25,7 +25,8 @@ build_image() {
   [ -f "$src/Dockerfile" ] || { echo "В $src нет Dockerfile" >&2; exit 1; }
   sha=$(git -C "$src" rev-parse --short=12 HEAD 2>/dev/null || date +%Y%m%d%H%M%S)
   if [ -n "$(git -C "$src" status --porcelain 2>/dev/null)" ]; then sha="$sha-local"; fi
-  docker build -q -t "urbelyx/$name:$sha" "$src" >&2
+  # BUILD_NETWORK=host — сборка через сеть сервера, если сеть Docker не тянет загрузки.
+  docker build -q ${BUILD_NETWORK:+--network "$BUILD_NETWORK"} -t "urbelyx/$name:$sha" "$src" >&2
   echo "urbelyx/$name:$sha"
 }
 
