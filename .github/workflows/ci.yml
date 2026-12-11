@@ -31,14 +31,25 @@ jobs:
         run: node scripts/check-size.mjs
 
   deploy:
-    name: Установка целиком (ядро из server develop)
+    name: Установка целиком (ядро из server)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      # Ветка server с тем же именем, если есть (парные изменения в двух репо), иначе develop.
+      - name: Какая ветка server
+        id: ref
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          if git ls-remote --exit-code --heads https://github.com/urbelyx/server.git "$BRANCH" >/dev/null; then
+            echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=develop" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v5
         with:
           repository: urbelyx/server
-          ref: develop
+          ref: ${{ steps.ref.outputs.ref }}
           path: server-src
       - name: Установить
         working-directory: deploy
