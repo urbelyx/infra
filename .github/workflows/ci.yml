@@ -29,3 +29,24 @@ jobs:
           node-version: 22
       - name: Размер файлов
         run: node scripts/check-size.mjs
+
+  deploy:
+    name: Установка целиком (ядро из server develop)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          repository: urbelyx/server
+          ref: develop
+          path: server-src
+      - name: Установить
+        working-directory: deploy
+        run: bin/install.sh --build ../server-src
+      - name: Проверить вход, службу по умолчанию, ключ агента, копию
+        working-directory: deploy
+        run: test/smoke.sh
+      - name: Журнал при ошибке
+        if: failure()
+        working-directory: deploy
+        run: docker compose --env-file .env -f compose.yaml logs --tail 50
