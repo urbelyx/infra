@@ -57,5 +57,20 @@ services:
       retries: 6
     logging: *logging
 
+  # Агент подключений (чтение учётной системы ИРКЦ). Включается профилем agent: bin/agent-up.sh.
+  # Настройки, пароль базы учётной системы и ключ ядра — в папке AGENT_ETC на сервере, только чтение.
+  agent:
+    image: ${AGENT_IMAGE:-urbelyx/agent:none}
+    profiles: ["agent"]
+    restart: unless-stopped
+    volumes:
+      - ${AGENT_ETC:-/opt/urbelyx-agent/etc}:/etc/urbelyx-agent:ro
+      - agent-state:/var/lib/urbelyx-agent
+    # Портов наружу нет. Адрес ядра для агента: http://server:3000. Выход в локальную сеть — обычной сетью Docker.
+    depends_on:
+      server: { condition: service_healthy }
+    logging: *logging
+
 volumes:
   pgdata:
+  agent-state:

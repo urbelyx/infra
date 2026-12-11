@@ -18,14 +18,15 @@ env_set() {
 
 random_password() { od -An -N24 -tx1 /dev/urandom | tr -d ' \n'; }
 
-# Собрать образ ядра из папки с кодом server; печатает имя образа.
+# Собрать образ из папки с кодом (Dockerfile в корне); печатает имя образа. Второй параметр — имя (server, agent).
 build_image() {
   src=$1
-  [ -f "$src/Dockerfile" ] || { echo "В $src нет Dockerfile ядра" >&2; exit 1; }
+  name=${2:-server}
+  [ -f "$src/Dockerfile" ] || { echo "В $src нет Dockerfile" >&2; exit 1; }
   sha=$(git -C "$src" rev-parse --short=12 HEAD 2>/dev/null || date +%Y%m%d%H%M%S)
   if [ -n "$(git -C "$src" status --porcelain 2>/dev/null)" ]; then sha="$sha-local"; fi
-  docker build -q -t "urbelyx/server:$sha" "$src" >&2
-  echo "urbelyx/server:$sha"
+  docker build -q -t "urbelyx/$name:$sha" "$src" >&2
+  echo "urbelyx/$name:$sha"
 }
 
 # Ждать ответа /health ядра до 60 секунд.
