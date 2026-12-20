@@ -64,6 +64,8 @@ services:
       APP_ANDROID_MIN_BUILD: ${APP_ANDROID_MIN_BUILD:-0}
       APP_ANDROID_DOWNLOAD_URL: ${APP_ANDROID_DOWNLOAD_URL:-}
       APP_ANDROID_SHA256: ${APP_ANDROID_SHA256:-}
+      APP_ANDROID_SIZE_BYTES: ${APP_ANDROID_SIZE_BYTES:-}
+      MAX_BOT_URL: ${MAX_BOT_URL:-}
     volumes:
       - photos:/var/lib/urbelyx/photos
       - ${PUSH_FCM_KEY:-/dev/null}:/run/urbelyx/fcm.json:ro
