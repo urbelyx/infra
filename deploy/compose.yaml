@@ -71,6 +71,22 @@ services:
       server: { condition: service_healthy }
     logging: *logging
 
+  # Веб-панель: статика и передача /api/* ядру (caddy). Включается профилем web: bin/web-up.sh.
+  # Наружу — только WEB_BIND:WEB_PORT; по умолчанию 127.0.0.1:8090, открывать в сеть — указать адрес в .env.
+  web:
+    image: ${WEB_IMAGE:-urbelyx/web:none}
+    profiles: ["web"]
+    restart: unless-stopped
+    environment:
+      CORE: server:3000
+    ports:
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8090}:8080"
+    read_only: true
+    tmpfs: [/tmp]
+    depends_on:
+      server: { condition: service_healthy }
+    logging: *logging
+
 volumes:
   pgdata:
   agent-state:
