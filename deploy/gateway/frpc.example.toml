@@ -1,0 +1,21 @@
+# Пример клиента frp на 207 для выхода шлюза наружу через VPS (адрес, порт и ключ — только в файле на сервере, не в git).
+# На VPS frps нужен vhostHTTPSPort = 8443 (пропуск TLS по имени, без расшифровки на VPS)
+# и передача http://<имя>/.well-known/acme-challenge/* на vhostHTTPPort frps (для выпуска сертификата на 207).
+serverAddr = "{{ .Envs.FRP_SERVER }}"
+serverPort = 7000
+auth.token = "{{ .Envs.FRP_TOKEN }}"
+
+[[proxies]]
+name = "urbelyx-core-tls"
+type = "https"
+localIP = "127.0.0.1"
+localPort = 8443
+customDomains = ["{{ .Envs.GATEWAY_SITE }}"]
+
+[[proxies]]
+name = "urbelyx-core-acme"
+type = "http"
+localIP = "127.0.0.1"
+localPort = 8081
+customDomains = ["{{ .Envs.GATEWAY_SITE }}"]
+locations = ["/.well-known/acme-challenge"]

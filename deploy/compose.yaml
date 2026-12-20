@@ -111,12 +111,17 @@ services:
     image: ${GATEWAY_IMAGE:-caddy:2.10-alpine}
     profiles: ["gateway"]
     restart: unless-stopped
+    environment:
+      GATEWAY_SITE: ${GATEWAY_SITE:-}
+      GATEWAY_AUTO_HTTPS: ${GATEWAY_AUTO_HTTPS:-off}
     volumes:
       - ./gateway/Caddyfile:/etc/caddy/Caddyfile:ro
+      - gateway-data:/data
     ports:
       - "${GATEWAY_BIND:-127.0.0.1}:${GATEWAY_PORT:-8443}:8443"
+      - "${GATEWAY_BIND:-127.0.0.1}:${GATEWAY_HTTP_PORT:-8081}:8080"
     read_only: true
-    tmpfs: [/tmp, /data, /config]
+    tmpfs: [/tmp, /config]
     depends_on:
       server: { condition: service_healthy }
     logging: *logging
@@ -125,3 +130,4 @@ volumes:
   pgdata:
   photos:
   agent-state:
+  gateway-data:
