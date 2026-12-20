@@ -11,6 +11,7 @@ case "${1:-}" in
 esac
 
 previous=$(env_get SERVER_IMAGE)
+ensure_two_factor_key
 "$DEPLOY_DIR/bin/backup.sh"
 env_set SERVER_IMAGE "$image"
 env_set APP_VERSION "${image##*:}"

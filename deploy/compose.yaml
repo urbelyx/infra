@@ -50,6 +50,8 @@ services:
       # Адрес клиента для ограничения частоты и журнала входов: верить X-Forwarded-For только от панели и шлюза
       # (они в сети Docker). Порт ядра на хосте открыт только на 127.0.0.1.
       TRUST_PROXY: ${TRUST_PROXY:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+      # Ключ шифрования секретов второго шага входа (bin/install.sh и bin/update.sh создают его сами).
+      TWO_FACTOR_KEY: ${TWO_FACTOR_KEY:-}
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-1200}
       RATE_LIMIT_LOGIN_PER_MINUTE: ${RATE_LIMIT_LOGIN_PER_MINUTE:-10}
       RATE_LIMIT_LOGIN_PER_ADDRESS_MINUTE: ${RATE_LIMIT_LOGIN_PER_ADDRESS_MINUTE:-60}

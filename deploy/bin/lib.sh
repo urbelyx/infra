@@ -17,6 +17,12 @@ env_set() {
 }
 
 random_password() { od -An -N24 -tx1 /dev/urandom | tr -d ' \n'; }
+# Ключ шифрования секретов второго шага входа (32 байта, hex). Создаётся один раз; потерять его — сбросить всем второй шаг.
+ensure_two_factor_key() {
+  [ -n "$(env_get TWO_FACTOR_KEY)" ] && return 0
+  (umask 077; env_set TWO_FACTOR_KEY "$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')")
+  echo "В .env создан ключ второго шага входа (TWO_FACTOR_KEY). Храните .env в копиях."
+}
 
 # Собрать образ из папки с кодом (Dockerfile в корне); печатает имя образа. Второй параметр — имя (server, agent).
 build_image() {
