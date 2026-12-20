@@ -11,6 +11,8 @@ type = "https"
 localIP = "127.0.0.1"
 localPort = 8443
 customDomains = ["{{ .Envs.GATEWAY_SITE }}"]
+# Настоящий адрес телефона для предела частоты и журнала входов (шлюз принимает PROXY v2).
+transport.proxyProtocolVersion = "v2"
 
 [[proxies]]
 name = "urbelyx-core-acme"
