@@ -2,13 +2,17 @@
 # Запросы агента подключений (/integration/* кроме свежести) и бота (/channel/*) снаружи закрыты:
 # агент и бот ходят к ядру внутри сети compose (server:3000), мимо шлюза.
 # Адрес клиента передаётся ядру в X-Forwarded-For; чужой X-Forwarded-For шлюз не принимает (trusted_proxies не задан).
-# TLS сейчас нет: шлюз слушает только 127.0.0.1. Как открывать снаружи — решает владелец (план доступа телефона).
+# Без GATEWAY_SITE — обычный http на 8443 (только для проверки на самом сервере).
+# С GATEWAY_SITE=<имя> и GATEWAY_AUTO_HTTPS=disable_redirects — TLS на 8443, сертификат Let's Encrypt
+# выпускается проверкой по http на 8080 (туда туннель передаёт /.well-known/acme-challenge/). Сертификаты — в томе gateway-data.
 {
 	admin off
-	auto_https off
+	auto_https {$GATEWAY_AUTO_HTTPS:off}
+	http_port 8080
+	https_port 8443
 }
 
-:8443 {
+{$GATEWAY_SITE::8443} {
 	request_body {
 		max_size 9MB
 	}
