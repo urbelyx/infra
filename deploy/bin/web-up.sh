@@ -14,7 +14,7 @@ esac
 
 prev=$(env_get WEB_IMAGE)
 env_set WEB_IMAGE "$image"
-dc --profile web up -d web
+dc --profile web up -d --no-deps web
 
 bind=$(env_get WEB_BIND); bind=${bind:-127.0.0.1}
 [ "$bind" = 0.0.0.0 ] && bind=127.0.0.1
@@ -33,6 +33,6 @@ dc --profile web logs --tail 30 web >&2
 if [ -n "$prev" ] && [ "$prev" != "urbelyx/web:none" ] && [ "$prev" != "$image" ]; then
   echo "Возвращаю прежний образ $prev" >&2
   env_set WEB_IMAGE "$prev"
-  dc --profile web up -d web
+  dc --profile web up -d --no-deps web
 fi
 exit 1
