@@ -57,7 +57,30 @@ jobs:
       - name: Проверить вход, службу по умолчанию, ключ агента, копию
         working-directory: deploy
         run: test/smoke.sh
+      - name: Ветка панели
+        id: webref
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          if git ls-remote --exit-code --heads https://github.com/urbelyx/web.git "$BRANCH" >/dev/null; then
+            echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=develop" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v5
+        with:
+          repository: urbelyx/web
+          ref: ${{ steps.webref.outputs.ref }}
+          path: web-src
+      - name: Панель рядом с ядром
+        working-directory: deploy
+        run: |
+          bin/web-up.sh --build ../web-src
+          curl -fs http://127.0.0.1:8090/ | grep -q '<div id="root">'
+          curl -fsI http://127.0.0.1:8090/ | grep -qi '^content-security-policy:'
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/api/me)
+          [ "$code" = 401 ] || { echo "/api/me без входа вернул $code, ждали 401"; exit 1; }
       - name: Журнал при ошибке
         if: failure()
         working-directory: deploy
-        run: docker compose --env-file .env -f compose.yaml logs --tail 50
+        run: docker compose --env-file .env -f compose.yaml --profile web logs --tail 50
