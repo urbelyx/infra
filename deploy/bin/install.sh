@@ -20,6 +20,7 @@ if [ ! -f .env ]; then
   echo "Создан .env со случайными паролями (доступ только у владельца файла). Пароли не показываются."
 fi
 chmod 600 .env
+ensure_two_factor_key
 env_set SERVER_IMAGE "$image"
 env_set APP_VERSION "${image##*:}"
 
