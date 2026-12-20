@@ -10,6 +10,17 @@
 	auto_https {$GATEWAY_AUTO_HTTPS:off}
 	http_port 8080
 	https_port 8443
+	# Туннель frp передаёт настоящий адрес телефона заголовком PROXY (proxyProtocolVersion = "v2").
+	# Принимается только от самого сервера и сетей Docker; соединения без заголовка работают как обычно.
+	servers {
+		listener_wrappers {
+			proxy_protocol {
+				timeout 5s
+				allow 127.0.0.1/32 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16
+			}
+			tls
+		}
+	}
 }
 
 {$GATEWAY_SITE::8443} {

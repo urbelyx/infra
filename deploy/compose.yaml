@@ -52,6 +52,7 @@ services:
       TRUST_PROXY: ${TRUST_PROXY:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-1200}
       RATE_LIMIT_LOGIN_PER_MINUTE: ${RATE_LIMIT_LOGIN_PER_MINUTE:-10}
+      RATE_LIMIT_LOGIN_PER_ADDRESS_MINUTE: ${RATE_LIMIT_LOGIN_PER_ADDRESS_MINUTE:-60}
       # Уведомления на телефон: включаются только PUSH_ENABLED=true и ключом Firebase на сервере (PUSH_FCM_KEY).
       PUSH_ENABLED: ${PUSH_ENABLED:-false}
       PUSH_FCM_KEY_FILE: /run/urbelyx/fcm.json
