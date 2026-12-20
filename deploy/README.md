@@ -93,7 +93,7 @@ docker compose --env-file .env -f compose.yaml start server
 ## Фото, уведомления, версия приложения
 - Фото задач лежат в томе `photos` (`/var/lib/urbelyx/photos` в ядре). `bin/backup.sh` кладёт их рядом с копией базы (`...-photos.tar`).
 - Уведомления на телефон: положить ключ сервисного аккаунта Firebase на сервер (например, `secrets/fcm.json`, `chmod 600`, не в git), в `.env` указать `PUSH_FCM_KEY=<полный путь>` и `PUSH_ENABLED=true`, затем `bin/update.sh`. В журнале ядра при запуске будет «Уведомления на телефон включены».
-- Обязательное обновление: при выпуске приложения в `.env` указать `APP_ANDROID_LATEST_BUILD`, `APP_ANDROID_LATEST_VERSION`, `APP_ANDROID_DOWNLOAD_URL` (https), `APP_ANDROID_SHA256`. Когда старые сборки нужно отключить, указать `APP_ANDROID_MIN_BUILD`.
+- Обязательное обновление: при выпуске приложения в `.env` указать `APP_ANDROID_LATEST_BUILD`, `APP_ANDROID_LATEST_VERSION`, `APP_ANDROID_DOWNLOAD_URL` (https), `APP_ANDROID_SHA256`, `APP_ANDROID_SIZE_BYTES` (размер файла). Когда старые сборки нужно отключить, указать `APP_ANDROID_MIN_BUILD`.
 
 ## Шлюз для приложения снаружи (профиль gateway)
 `docker compose --profile gateway up -d --no-deps gateway` — Caddy на `GATEWAY_BIND:GATEWAY_PORT` (по умолчанию `127.0.0.1:8443`), файл `gateway/Caddyfile`.
