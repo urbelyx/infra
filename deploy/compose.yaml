@@ -46,6 +46,19 @@ services:
       DATABASE_URL: postgres://urbelyx_app:${APP_DB_PASSWORD}@db:5432/urbelyx
       APP_VERSION: ${APP_VERSION:-dev}
       PORT: "3000"
+      PHOTOS_DIR: /var/lib/urbelyx/photos
+      # Уведомления на телефон: включаются только PUSH_ENABLED=true и ключом Firebase на сервере (PUSH_FCM_KEY).
+      PUSH_ENABLED: ${PUSH_ENABLED:-false}
+      PUSH_FCM_KEY_FILE: /run/urbelyx/fcm.json
+      # Версии приложения (обязательное обновление): номер сборки versionCode, 0 — не объявлено.
+      APP_ANDROID_LATEST_BUILD: ${APP_ANDROID_LATEST_BUILD:-0}
+      APP_ANDROID_LATEST_VERSION: ${APP_ANDROID_LATEST_VERSION:-}
+      APP_ANDROID_MIN_BUILD: ${APP_ANDROID_MIN_BUILD:-0}
+      APP_ANDROID_DOWNLOAD_URL: ${APP_ANDROID_DOWNLOAD_URL:-}
+      APP_ANDROID_SHA256: ${APP_ANDROID_SHA256:-}
+    volumes:
+      - photos:/var/lib/urbelyx/photos
+      - ${PUSH_FCM_KEY:-/dev/null}:/run/urbelyx/fcm.json:ro
     ports:
       - "${SERVER_BIND:-127.0.0.1}:${SERVER_PORT:-3100}:3000"
     depends_on:
@@ -89,4 +102,5 @@ services:
 
 volumes:
   pgdata:
+  photos:
   agent-state:
