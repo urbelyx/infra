@@ -1,0 +1,40 @@
+# Шлюз для приложения снаружи: пропускает к ядру только запросы людей (приложение и панель).
+# Запросы агента подключений (/integration/* кроме свежести) и бота (/channel/*) снаружи закрыты:
+# агент и бот ходят к ядру внутри сети compose (server:3000), мимо шлюза.
+# Адрес клиента передаётся ядру в X-Forwarded-For; чужой X-Forwarded-For шлюз не принимает (trusted_proxies не задан).
+# TLS сейчас нет: шлюз слушает только 127.0.0.1. Как открывать снаружи — решает владелец (план доступа телефона).
+{
+	admin off
+	auto_https off
+}
+
+:8443 {
+	request_body {
+		max_size 9MB
+	}
+
+	@agent {
+		path /integration/* /channel/* /channel
+		not {
+			method GET
+			path /integration/status
+		}
+	}
+	respond @agent `{"code":"not_found","message":"Не найдено"}` 404 {
+		close
+	}
+
+	reverse_proxy server:3000 {
+		header_up -X-Real-IP
+	}
+
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+	}
+	log {
+		output stdout
+		format json
+	}
+}

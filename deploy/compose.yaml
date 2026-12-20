@@ -47,6 +47,11 @@ services:
       APP_VERSION: ${APP_VERSION:-dev}
       PORT: "3000"
       PHOTOS_DIR: /var/lib/urbelyx/photos
+      # Адрес клиента для ограничения частоты и журнала входов: верить X-Forwarded-For только от панели и шлюза
+      # (они в сети Docker). Порт ядра на хосте открыт только на 127.0.0.1.
+      TRUST_PROXY: ${TRUST_PROXY:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-1200}
+      RATE_LIMIT_LOGIN_PER_MINUTE: ${RATE_LIMIT_LOGIN_PER_MINUTE:-10}
       # Уведомления на телефон: включаются только PUSH_ENABLED=true и ключом Firebase на сервере (PUSH_FCM_KEY).
       PUSH_ENABLED: ${PUSH_ENABLED:-false}
       PUSH_FCM_KEY_FILE: /run/urbelyx/fcm.json
@@ -96,6 +101,22 @@ services:
       - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8090}:8080"
     read_only: true
     tmpfs: [/tmp]
+    depends_on:
+      server: { condition: service_healthy }
+    logging: *logging
+
+  # Шлюз для приложения снаружи: только запросы людей, агент и бот закрыты. Профиль gateway, сам не запускается.
+  # Слушает GATEWAY_BIND:GATEWAY_PORT (по умолчанию 127.0.0.1:8443). Открывать в сеть — только по слову владельца.
+  gateway:
+    image: ${GATEWAY_IMAGE:-caddy:2.10-alpine}
+    profiles: ["gateway"]
+    restart: unless-stopped
+    volumes:
+      - ./gateway/Caddyfile:/etc/caddy/Caddyfile:ro
+    ports:
+      - "${GATEWAY_BIND:-127.0.0.1}:${GATEWAY_PORT:-8443}:8443"
+    read_only: true
+    tmpfs: [/tmp, /data, /config]
     depends_on:
       server: { condition: service_healthy }
     logging: *logging
