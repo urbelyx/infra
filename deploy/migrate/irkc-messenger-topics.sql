@@ -1,8 +1,9 @@
 -- Словарь «жалоба из MAX → вид работ» для ИРКЦ, по образцу словаря звонков учётной системы (connector accounting).
 -- Бот определяет вид неисправности (urbelyx/server, channel/service/problem-words.ts); здесь — какой вид работ ему соответствует.
 -- Служба задачи берётся так же, как у звонков: из вида работ (если он важнее дома) или участок дома; без вида работ — диспетчер.
--- Не указаны (идут диспетчеру, как «Протечка» без уточнения в словаре звонков): pipe_leak (труба воды или батарея — не ясно),
--- intercom_door, garbage_chute, lift_failure (свои организации или нет вида работ).
+-- Течь бот уточняет по тому, что течёт (server channel/service/topic-code.ts), как «Течь трубы отопления / ГВС / ХВС / канализации»
+-- в словаре звонков. Не указаны (идут диспетчеру): pipe_leak без уточнения («течёт кран» — как «Протечка» в словаре звонков),
+-- intercom_door, garbage_chute, lift_failure (у ИРКЦ нет таких видов работ; домофоны — сторонние организации, бот даёт справку).
 -- Запуск: docker compose --env-file .env -f compose.yaml exec -T db psql -U postgres -d urbelyx -v ON_ERROR_STOP=1 -v org=<номер организации> < migrate/irkc-messenger-topics.sql
 -- Повторный запуск ничего не задваивает. Строки других подключений не трогаются.
 begin;
@@ -18,7 +19,11 @@ insert into want values
   ('electrical_fault', 'power'),
   ('stairway_light', 'power'),
   ('no_hot_water', 'gvs'),
-  ('no_water', 'hvs');
+  ('no_water', 'hvs'),
+  ('pipe_leak.heating', 'heating'),
+  ('pipe_leak.gvs', 'gvs'),
+  ('pipe_leak.hvs', 'hvs'),
+  ('pipe_leak.sewer', 'sewer');
 
 select set_config('urbelyx.import_org', :'org', true);
 
