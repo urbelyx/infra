@@ -65,6 +65,7 @@ services:
       APP_ANDROID_DOWNLOAD_URL: ${APP_ANDROID_DOWNLOAD_URL:-}
       APP_ANDROID_SHA256: ${APP_ANDROID_SHA256:-}
       APP_ANDROID_SIZE_BYTES: ${APP_ANDROID_SIZE_BYTES:-}
+      APP_ANDROID_NOTES: ${APP_ANDROID_NOTES:-}
       MAX_BOT_URL: ${MAX_BOT_URL:-}
     volumes:
       - photos:/var/lib/urbelyx/photos
