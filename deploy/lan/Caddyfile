@@ -1,0 +1,27 @@
+# Вход в панель из локальной сети по имени. TLS своим центром сертификации Caddy (tls internal):
+# корневой сертификат лежит в томе lan-data, устройства, которые ему уже доверяют, не увидят предупреждения.
+# LAN_SITES — имена через запятую, например «urbelyx.home.arpa, urbelyx, <адрес сервера>».
+# LAN_DEFAULT_SNI — адрес сервера: вход по голому адресу (без имени в запросе) тоже получает сертификат.
+{
+	admin off
+	http_port 8080
+	https_port 8443
+	default_sni {$LAN_DEFAULT_SNI}
+}
+
+{$LAN_SITES} {
+	tls internal
+	encode zstd gzip
+
+	# Прежний адрес панели старой системы ведёт на новую панель.
+	redir /irkc-dispatch /
+	redir /irkc-dispatch/* /
+
+	reverse_proxy web:8080
+
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+}
