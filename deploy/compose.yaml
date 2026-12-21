@@ -151,6 +151,26 @@ services:
       server: { condition: service_healthy }
     logging: *logging
 
+  # Помощник (urbelyx/ai): забирает у ядра обезличенный текст жителя, спрашивает ИИ-сервис, возвращает ярлыки.
+  # Профиль ai, включается bin/ai-up.sh. Ходит к ядру внутри сети compose ключом с ролью assistant; наружу — только к ИИ-сервису.
+  ai:
+    image: ${AI_IMAGE:-urbelyx/ai:none}
+    profiles: ["ai"]
+    restart: unless-stopped
+    environment:
+      CORE_URL: http://server:3000
+      CORE_KEY: ${AI_CORE_KEY:-}
+      AI_URL: ${AI_URL:-}
+      AI_KEY: ${AI_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_TIMEOUT_MS: ${AI_TIMEOUT_MS:-11000}
+      AI_PARALLEL: ${AI_PARALLEL:-4}
+      AI_JSON_MODE: ${AI_JSON_MODE:-1}
+    read_only: true
+    depends_on:
+      server: { condition: service_healthy }
+    logging: *logging
+
   # Вход в панель из локальной сети по имени (например, urbelyx): TLS своим центром сертификации Caddy (tls internal),
   # всё передаётся панели (web:8080). Профиль lan, включается bin/lan-up.sh. Открывать в интернет нельзя.
   lan:
