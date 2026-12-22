@@ -57,6 +57,9 @@ jobs:
       - name: Проверить вход, службу по умолчанию, ключ агента, копию
         working-directory: deploy
         run: test/smoke.sh
+      - name: Копии, учебное и настоящее восстановление, срок хранения
+        working-directory: deploy
+        run: test/backup.sh
       - name: Ветка панели
         id: webref
         env:
