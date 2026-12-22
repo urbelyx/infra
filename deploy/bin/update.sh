@@ -12,7 +12,7 @@ esac
 
 previous=$(env_get SERVER_IMAGE)
 ensure_two_factor_key
-"$DEPLOY_DIR/bin/backup.sh"
+"$DEPLOY_DIR/bin/backup.sh" update
 env_set SERVER_IMAGE "$image"
 env_set APP_VERSION "${image##*:}"
 if dc up -d && wait_health; then
