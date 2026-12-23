@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { reportChecks } from './joint-reports.mjs';
 import { startMax } from './max-stub.mjs';
 import { main, need, run, startBot, startCore, step, up } from './programs.mjs';
 import { api, seed, PASSWORD } from './seed.mjs';
@@ -16,6 +17,7 @@ const max = startMax(PORT.max, 'joint-token');
 const status = (p) => p.then(() => 200, (e) => e.status ?? Promise.reject(e));
 const problems = [];
 const check = (name, ok, detail = '') => { step(`${ok ? 'ок' : 'НЕ ПРОШЛО'}: ${name}${ok ? '' : ` (${detail})`}`); if (!ok) problems.push(name); };
+const { disabledWorker, emergencyHolds, reportOfDisabled } = reportChecks({ call, core, check, status });
 
 async function doneTask(s, worker) {
   const t = await call(s.dispatcher.token, 'POST', '/tasks', { workTypeId: s.wt.id, serviceId: s.area.id, title: 'Течь', address: { text: `ул. Другая, ${Math.ceil(Math.random() * 1e6)}` } });
@@ -150,39 +152,6 @@ async function afterReview(s) {
   check('58: признак аварии при правке дал сигнал', !!alarm);
 }
 
-// Решение владельца 23.12: отключение сотрудника не закрывает и не теряет его работу.
-async function disabledWorker(s) {
-  const w = await s.person('Проверка Уволенный', 'gone', ['worker'], 'worker');
-  const make = async (n) => {
-    const t = await call(s.dispatcher.token, 'POST', '/tasks', { workTypeId: s.wt.id, serviceId: s.area.id, title: 'Течь', address: { text: `ул. Другая, ${n}` } });
-    await call(s.dispatcher.token, 'POST', `/tasks/${t.id}/assign`, { assigneeId: w.id });
-    return t;
-  };
-  const t = await make(41);
-  await call(w.token, 'POST', `/tasks/${t.id}/start`, {});
-  await call(w.token, 'POST', `/tasks/${t.id}/notes`, { text: 'Перекрыл воду' });
-  const active = (on) => call(s.admin, 'PATCH', `/people/${w.id}`, { active: on, reason: 'Проверка' });
-  const open = async () => (await call(s.dispatcher.token, 'GET', '/signals?scope=all')).items.filter((x) => x.taskId === t.id && x.kind === 'needs_manual');
-  const until = async (n) => { let r; for (let i = 0; i < 40; i++) { r = await open(); if (r.length === n) break; await new Promise((x) => setTimeout(x, 500)); } return r.length; };
-  const history = async () => JSON.stringify((await call(s.chief.token, 'GET', `/tasks/${t.id}/history`)).items.map((x) => x.action ?? x.type));
-  const was = await history();
-  await active(false);
-  check('67: диспетчер узнал о заявке отключённого', (await until(1)) === 1);
-  const now = await call(s.chief.token, 'GET', `/tasks/${t.id}`);
-  check('67: начатая заявка не закрыта и осталась за ним', now.status === 'in_progress' && now.assigneeId === w.id, now.status);
-  check('67: запись о работе и история на месте', (await call(s.chief.token, 'GET', `/tasks/${t.id}/notes`)).items.length === 1 && (await history()).includes(was.slice(1, -1)));
-  await active(true);
-  check('67: включили снова — сигнал закрыт', (await until(0)) === 0);
-  await new Promise((x) => setTimeout(x, 7000));
-  check('67: второго сигнала нет', (await open()).length === 0);
-  await active(false);
-  await until(1);
-  await new Promise((x) => setTimeout(x, 7000));
-  check('67: снова отключили — ровно один сигнал', (await open()).length === 1);
-  await call(s.dispatcher.token, 'POST', `/tasks/${t.id}/assign`, { assigneeId: s.worker.id });
-  check('67: назначили другого — сигнал закрыт, запись прежнего сохранилась', (await until(0)) === 0 && (await call(s.chief.token, 'GET', `/tasks/${t.id}/notes`)).items.length === 1);
-}
-
 async function operationKey(s) {
   const t = await call(s.dispatcher.token, 'POST', '/tasks', { workTypeId: s.wt.id, serviceId: s.area.id, title: 'Течь', address: { text: 'ул. Другая, 7' } });
   await call(s.chief.token, 'POST', `/tasks/${t.id}/assign`, { assigneeId: s.worker.id });
@@ -213,7 +182,7 @@ async function complaint(s) {
   check('60: «нет света, когда включат?» начинает заявку', true);
 }
 
-async function panelButtons(s, director, master, { open, own, todo }) {
+async function panelButtons(s, director, master, { open, own, todo }, gas) {
   const { chromium } = createRequire(`${need('CHAIN_SRC')}/web/package.json`)('@playwright/test');
   const browser = await chromium.launch();
   const see = async (who, number) => {
@@ -255,6 +224,20 @@ async function panelButtons(s, director, master, { open, own, todo }) {
     const text = await row.innerText();
     await page.screenshot({ path: `${process.env.CHAIN_SHOTS ?? '/tmp'}/joint-signals.png` });
     check('58+44: в панели диспетчера видна авария и кто принял', /Другая, 21/.test(text) && /Проверка Сосед/.test(text), text.replace(/\s+/g, ' '));
+    // Отдельное действие человека: начальник отмечает аварию устранённой в панели, после этого работу можно принять.
+    const boss = await (await browser.newContext({ locale: 'ru-RU', viewport: { width: 1366, height: 900 } })).newPage();
+    await boss.goto(web);
+    await boss.getByLabel('Логин').fill(s.chief.login);
+    await boss.getByLabel('Пароль').fill(PASSWORD);
+    await boss.getByRole('button', { name: 'Войти' }).click();
+    await boss.getByTitle('Сигналы').click();
+    const alarm = boss.locator('tr.sig.emg', { hasText: 'Другая, 51' });
+    await alarm.getByRole('button', { name: 'Авария устранена' }).click();
+    await alarm.getByRole('button', { name: 'Да, устранена' }).click();
+    await alarm.waitFor({ state: 'detached' });
+    await boss.screenshot({ path: `${process.env.CHAIN_SHOTS ?? '/tmp'}/joint-resolved.png` });
+    check('58+44: «Авария устранена» в панели закончила сигнал', !(await gas.signal()));
+    check('58: после этого начальник принимает работу', (await status(call(s.chief.token, 'POST', `/tasks/${gas.id}/confirm`, {}))) === 200);
   } finally { await browser.close(); }
 }
 
@@ -271,7 +254,9 @@ await main(async () => {
   await operationKey(s);
   await deputy(s, director);
   await alarmAndHandover(s);
-  await panelButtons(s, director, master, cards);
+  const gas = await emergencyHolds(s);
+  await reportOfDisabled(s);
+  await panelButtons(s, director, master, cards, gas);
   await complaint(s);
   if (problems.length) throw new Error(`Не прошло: ${problems.length}`);
   process.stdout.write('Совместная проверка пройдена\n');

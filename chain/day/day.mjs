@@ -10,6 +10,7 @@ import { reconcile, startBook } from './book.mjs';
 import { startPhotoHost } from './photo-host.mjs';
 import { reportText } from './report.mjs';
 import { startCast } from './resident.mjs';
+import { dangerScenes } from './scenes-danger.mjs';
 import { massScenes } from './scenes-mass.mjs';
 import { residentScenes } from './scenes-residents.mjs';
 import { staffScenes } from './scenes-staff.mjs';
@@ -68,7 +69,7 @@ async function day() {
   const stage = { book, people: { resident }, staff, town, call, size, restart };
   const from = Date.now();
   step(`рабочий день начался, способ получения событий: ${MODE}`);
-  await Promise.all([residentScenes(stage), staffScenes(stage)]);
+  await Promise.all([residentScenes(stage), staffScenes(stage), dangerScenes(stage)]);
   const mass = massScenes(stage);
   await Promise.all([mass.accident(), mass.outage()]);
   await mass.backlog();

@@ -100,23 +100,6 @@ export function staffScenes({ book, people, staff, town, call }) {
       check('статус не изменился сам', up.status, 'new');
       return `№${t.number}, ступень ${up.escalationLevel}`;
     }),
-    scene('опасность: запах газа', 'житель сразу получил памятку, начальнику аварийный сигнал, его приняли', async (check) => {
-      const p = people.resident('Газ');
-      p.say('В подъезде пахнет газом, Мирная 11 кв 32');
-      await p.hear(/104|112/, 10);
-      const r = await p.apply('Мирная 11 кв 32', { answers: [{ on: /что случилось/, say: 'Пахнет газом' }] });
-      const t = await staff.byNumber(r.number);
-      book.expect(t.id, 'житель, запах газа');
-      const a = await staff.signal(t.id, 'emergency');
-      await call(s.dispatcher.token, 'POST', `/signals/${a.id}/accept`, {});
-      check('опасность в заявке', t.hazard, 'gas');
-      return `№${t.number}, служба ${t.serviceName}`;
-    }),
-    scene('прорыв из СТЭК с передачей Аварийной', 'заявка в аварийной службе у дежурного', async (check) => {
-      const t = await calledIn(staff.phoneCall('Степная 4', 'ПРОРЫВ', 'прорвало трубу в подвале', { routedTo: 'АВАРИЙНАЯ' }), 'звонок, прорыв', emergency);
-      check('служба важнее участка', t.serviceId, emergency.id);
-      return `№${t.number}: ${t.status}`;
-    }),
     scene('звонок пришёл дважды, плановое отключение дважды', 'одна заявка и один черновик оповещения', async (check) => {
       const c = staff.phoneCall('Степная 5', 'ЗАСОР', 'засор, звонок пришёл дважды');
       await calledIn(c, 'звонок, повтор доставки', area2);

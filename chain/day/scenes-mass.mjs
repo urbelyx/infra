@@ -18,7 +18,7 @@ export function massScenes({ book, people, staff, town, call, size, restart }) {
 
   return {
     /** Много жителей и звонков об одной беде одного дома в одно время. */
-    accident: () => scene(`авария одного дома: ${size.accident} жителей и ${size.accident} звонков сразу`, 'каждое обращение отдельной заявкой, одна группа аварии, один аварийный сигнал', async (check) => {
+    accident: () => scene(`авария одного дома: ${size.accident} жителей и ${size.accident} звонков сразу`, 'каждое обращение отдельной заявкой, одна группа аварии, один аварийный сигнал; до «Авария устранена» работу не принять', async (check) => {
       const calls = staff.pushCalls(Array.from({ length: size.accident }, (_, i) => staff.phoneCall('Озёрная 1', 'ТЕПЛО', `нет отопления, звонок ${i}`)));
       const from = Date.now();
       const written = await many(size.accident, (i) => people.resident(`Авария ${i}`).apply(`Холодная батарея, Озёрная 1 кв ${100 + i}`));
@@ -36,6 +36,11 @@ export function massScenes({ book, people, staff, town, call, size, restart }) {
       });
       const alarms = (await call(s.dispatcher.token, 'GET', '/signals?scope=all')).items.filter((x) => x.kind === 'emergency' && x.subjectId === groups[0]);
       check('аварийный сигнал один', alarms.length, 1);
+      const done = tasks[0].id;
+      await staff.act(s.chief, done, 'assign', { assigneeId: s.worker2.id });
+      await staff.act(s.worker2, done, 'start');
+      await staff.closeDanger(check, done, { worker: s.worker2, chief: s.chief });
+      check('остальные заявки аварии открыты', (await listOf(`houseId=${town.houses['Озёрная 1']}`)).filter((t) => t.status === 'new').length, tasks.length - 1);
       return `${tasks.length} заявок, одна группа, последний житель получил номер за ${slowest} с`;
     }),
 

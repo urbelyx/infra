@@ -9,6 +9,8 @@ export function staffActions({ core, call, town }) {
   const d = town.dispatcher.token;
   const get = (id, who = town.dispatcher) => call(who.token, 'GET', `/tasks/${id}`);
   const status = (p) => p.then(() => 200, (e) => e.status ?? Promise.reject(e));
+  /** Код отказа ядра; null — отказа не было. */
+  const refusal = (p) => p.then(() => null, (e) => { if (!e.body) throw e; return JSON.parse(e.body).error?.code ?? JSON.parse(e.body).code ?? e.body; });
   const act = (who, id, action, body = {}) => call(who.token, 'POST', `/tasks/${id}/${action}`, body);
 
   /** Заявка по номеру, который назвал жителю бот. */
@@ -44,6 +46,39 @@ export function staffActions({ core, call, town }) {
     return act(chief, id, 'confirm');
   }
 
+  /** Действующая авария по заявке; null — её нет. */
+  const danger = async (task) => (await call(d, 'GET', '/signals?scope=all')).items.find((x) => x.kind === 'emergency' && [task.id, task.emergencyGroup].includes(x.subjectId)) ?? null;
+  /** «Авария устранена», как в панели: с отметкой, какую опасность человек видел на карточке. */
+  const endDanger = (who, alarm) => call(who.token, 'POST', `/signals/${alarm.id}/resolve`, { dangerAt: alarm.dangerAt });
+
+  /** Сдал работу по аварии: заявка выполнена, сигнал горит, принять нельзя, пока человек не отметит «Авария устранена». */
+  async function closeDanger(check, id, { worker, chief }) {
+    await act(worker, id, 'complete', { note: 'Перекрыл и заменил' });
+    await sleep(6000); // фоновая проверка сигналов идёт раз в 5 секунд
+    const alarm = await danger(await get(id));
+    check('после «Выполнено» авария действует', Boolean(alarm));
+    check('принять при аварии нельзя', await refusal(act(chief, id, 'confirm')), 'emergency_active');
+    check('исполнитель аварию не снимает', await status(endDanger(worker, alarm)), 403);
+    await endDanger(chief, alarm);
+    check('после «Авария устранена» работа принята', (await act(chief, id, 'confirm')).status, 'closed');
+  }
+
+  /** Отчёт из приложения: текст, список фото и сколько из них успело дойти. Возвращает номер отчёта. */
+  async function report(who, taskId, { text, photos, uploaded }) {
+    const t = await get(taskId, who);
+    const at = (min) => new Date(Date.now() - min * 60_000).toISOString();
+    const id = randomUUID();
+    const photoIds = Array.from({ length: photos }, () => randomUUID());
+    await call(who.token, 'POST', `/tasks/${taskId}/reports`, { id, text, photoIds, performedAt: at(3), composedAt: at(2), sentAt: at(0),
+      seen: { title: t.title, workTypeId: t.workTypeId, workTypeTitle: t.workTypeTitle, address: t.address, description: t.description } });
+    for (const p of photoIds.slice(0, uploaded)) {
+      const code = await reportPhoto(who, id, p);
+      if (code >= 300) throw new Error(`Фото отчёта: ${code}`);
+    }
+    return { id, next: photoIds[uploaded] };
+  }
+  const reportPhoto = (who, id, photoId) => fetch(`${core}/task-reports/${id}/photos/${photoId}`, { method: 'PUT', headers: { authorization: `Bearer ${who.token}`, 'content-type': 'image/png' }, body: PICTURE }).then((r) => r.status);
+
   /** Что житель дописал к заявке и что ему ответили. */
   const talkOf = async (id) => (await call(d, 'GET', `/tasks/${id}/resident-messages`)).items;
 
@@ -58,5 +93,5 @@ export function staffActions({ core, call, town }) {
     return { externalId: `day-${++n}`, receivedAt: new Date(Date.now() - 60_000).toISOString(), topicCode, text, applicantPhone: '+79000000001',
       address: { text: `ул. ${street}, ${number}`, houseExternalId: `${street}-${number}`, premise: String(n) }, state: 'transferred', ...extra };
   };
-  return { get, act, status, byNumber, photo, until, signal, doWork, talkOf, residentPhotos, pushCalls, phoneCall };
+  return { get, act, status, refusal, danger, endDanger, closeDanger, report, reportPhoto, byNumber, photo, until, signal, doWork, talkOf, residentPhotos, pushCalls, phoneCall };
 }

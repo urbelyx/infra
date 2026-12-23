@@ -1,4 +1,4 @@
-// Выдуманная организация для полного рабочего дня: два участка, аварийная, электрослужба, люди по ролям, дома, темы.
+// Выдуманная организация для полного рабочего дня: три участка, аварийная, электрослужба, люди по ролям, дома, темы.
 import { cli, seed } from '../seed.mjs';
 
 const HOUR = 3_600_000;
@@ -19,17 +19,18 @@ const WORKS = [
 
 const houseItem = (street, number) => ({ externalId: `${street}-${number}`, address: { text: `ул. ${street}, ${number}`, street, number: String(number) }, active: true });
 /** Три обращения по одному дому за час — уже «возможная авария», поэтому у каждого сценария свои дома. */
-const STREETS = { Мирная: 12, Трудовая: 20, Степная: 8, Озёрная: 6, Дальняя: 2, Ничейная: 1 };
+const STREETS = { Мирная: 12, Трудовая: 20, Степная: 8, Озёрная: 6, Луговая: 3, Дальняя: 2, Ничейная: 1 };
 
 export async function buildTown({ call, serverDir, databaseUrl, name, prefix }) {
   const s = await seed({ call, serverDir, databaseUrl, name, prefix });
   const post = (path, body) => call(s.admin, 'POST', path, body);
   const area2 = await post('/services', { title: 'ЖЭУ-вторая', deliveryMode: 'via_master' });
+  const area3 = await post('/services', { title: 'ЖЭУ-третья', deliveryMode: 'via_master' });
   const emergency = await post('/services', { title: 'Аварийная', deliveryMode: 'on_duty' });
   const power = await post('/services', { title: 'Электрослужба', deliveryMode: 'via_master' });
   const plumbers = await post('/services', { title: 'Сантехники', deliveryMode: 'on_duty' });
   const dispatch = (await call(s.admin, 'GET', '/services')).items.find((x) => x.isDefault);
-  const services = { area: s.area, area2, emergency, power, plumbers, dispatch };
+  const services = { area: s.area, area2, area3, emergency, power, plumbers, dispatch };
 
   let n = 0;
   const hire = async (title, roles, service, position) => s.person(title, `p${++n}`, roles, position, service?.id).catch((e) => { throw new Error(`${title}: ${e.message}`); });
@@ -39,6 +40,12 @@ export async function buildTown({ call, serverDir, databaseUrl, name, prefix }) 
     deputy: await hire('Проверка Заместитель', ['worker'], area2, 'worker'),
     chief2: await hire('Проверка Начальник-2', ['chief'], area2, 'chief'),
     worker3: await hire('Проверка Третий', ['worker'], area2, 'worker'),
+    chief3: await hire('Проверка Начальник-3', ['chief'], area3, 'chief'),
+    deputy3: await hire('Проверка Заместитель-3', ['worker'], area3, 'worker'),
+    worker4: await hire('Проверка Четвёртый', ['worker'], area3, 'worker'),
+    leaver1: await hire('Проверка Уволенный-1', ['worker'], area3, 'worker'),
+    leaver2: await hire('Проверка Уволенный-2', ['worker'], area3, 'worker'),
+    leaver3: await hire('Проверка Уволенный-3', ['worker'], area3, 'worker'),
     duty: await hire('Проверка Дежурный', ['worker'], emergency, 'worker'),
     emergencyChief: await hire('Проверка Начальник-аварийной', ['chief'], emergency, 'chief'),
     electrician: await hire('Проверка Электрик', ['worker'], power, 'worker'),
@@ -55,6 +62,9 @@ export async function buildTown({ call, serverDir, databaseUrl, name, prefix }) 
   await shift(plumbers, staff.plumber2);
   // Раздача предложениями включена только в этой выдуманной организации: иначе отказ исполнителя не проверить.
   await call(s.admin, 'PATCH', '/settings', { taskOffers: true });
+  // Рабочее время круглосуточно: иначе ночью сигналы об отчётах ждут утра, и итог прогона зависел бы от часа запуска.
+  const { signalRules } = await call(s.admin, 'GET', '/settings');
+  await call(s.admin, 'PATCH', '/settings', { signalRules: { ...signalRules, workHours: { ...signalRules.workHours, mode: 'always' } } });
 
   const works = {};
   for (const w of WORKS) {
@@ -70,14 +80,14 @@ export async function buildTown({ call, serverDir, databaseUrl, name, prefix }) 
   for (const street of Object.keys(STREETS)) {
     for (const h of (await call(s.admin, 'GET', `/houses?q=${encodeURIComponent(street)}&limit=50`)).items) houses[h.addressText.replace('ул. ', '').replace(', ', ' ')] = h.id;
   }
-  const areaOf = { Мирная: s.area, Степная: area2, Озёрная: s.area, Трудовая: s.area, Дальняя: s.area };
+  const areaOf = { Мирная: s.area, Степная: area2, Луговая: area3, Озёрная: s.area, Трудовая: s.area, Дальняя: s.area };
   await call(s.admin, 'PUT', '/houses/services', { items: Object.entries(houses).filter(([k]) => areaOf[k.split(' ')[0]]).map(([k, houseId]) => ({ houseId, serviceId: areaOf[k.split(' ')[0]].id })) });
 
   // Дом другой организации: решение диспетчера. Обычные заявки таких домов — диспетчеру (в действующей установке это пока выключено).
   const partner = await post('/partners', { title: 'УК «Соседи» (проверка)', kinds: ['management'], phone: '0-00-02' });
   await call(s.admin, 'PATCH', `/partners/${partner.id}`, { contactChecked: true });
   await call(s.dispatcher.token, 'POST', `/houses/${houses['Дальняя 1']}/owner`, { kind: 'partner', partnerId: partner.id, basis: 'Проверка' });
-  cli(serverDir, databaseUrl, 'houses-merge', 'scope', s.orgId, '--section', 'ул. Мирная', '--section', 'ул. Степная', '--section', 'ул. Озёрная', '--section', 'ул. Трудовая', '--section', 'ул. Выдуманная', '--section', 'ул. Ничейная', '--section', 'ул. Дальняя', '--foreign-to-dispatcher', 'on');
+  cli(serverDir, databaseUrl, 'houses-merge', 'scope', s.orgId, '--section', 'ул. Мирная', '--section', 'ул. Степная', '--section', 'ул. Луговая', '--section', 'ул. Озёрная', '--section', 'ул. Трудовая', '--section', 'ул. Выдуманная', '--section', 'ул. Ничейная', '--section', 'ул. Дальняя', '--foreign-to-dispatcher', 'on');
 
   for (const kind of ['outage_register', 'outage_confirm', 'outage_close']) {
     await call(staff.hr.token, 'POST', '/delegations', { personId: s.dispatcher.id, kind, serviceId: null, reason: 'Проверка' });
