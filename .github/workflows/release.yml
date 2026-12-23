@@ -68,3 +68,36 @@ jobs:
         with:
           name: proverka-pered-vypuskom
           path: report
+
+  trial:
+    name: Тестовый экземпляр одним файлом
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      REF_server: ${{ inputs.server || 'develop' }}
+      REF_bot: ${{ inputs.bot || 'develop' }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Собрать из тех же веток
+        run: |
+          for r in server bot; do
+            git init -q "/tmp/src/$r"
+            git -C "/tmp/src/$r" fetch -q --depth 1 "https://github.com/urbelyx/$r.git" "$(printenv "REF_$r")"
+            git -C "/tmp/src/$r" checkout -q FETCH_HEAD
+            tag=$(git -C "/tmp/src/$r" rev-parse --short=12 HEAD)
+            docker build -q -t "urbelyx/$r:$tag" "/tmp/src/$r"
+            echo "$r=urbelyx/$r:$tag" >> "$GITHUB_ENV"
+          done
+      - name: Упаковать
+        run: echo "image=$(deploy/bin/trial-build.sh "$server" "$bot" trial.tar.gz)" >> "$GITHUB_ENV"
+      - name: Короткий прогон с пределами, закрытой сетью и уборкой
+        run: TRIAL_DAYS=polling TRIAL_LOADS="10 50" WATCH_URL= KEEP_IMAGES=1 REPORTS="$PWD/trial-reports" deploy/bin/trial.sh run "$image"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: testovyi-ekzemplyar
+          path: |
+            trial.tar.gz
+            trial-reports
+          retention-days: 14
