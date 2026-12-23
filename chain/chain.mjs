@@ -2,15 +2,14 @@
 // бот (из bot), ядро и база (server), панель в браузере (web), приложение (сетевой слой android).
 // Поддельные только MAX и сведения о людях и домах. Запуск — run.sh.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { startMax } from './max-stub.mjs';
 import { panel } from './panel.mjs';
+import { main, need, run, startBot, startCore, step, up } from './programs.mjs';
 import { api, seed } from './seed.mjs';
 
-const need = (k) => process.env[k] ?? (() => { throw new Error(`Не задано ${k}`); })();
 const SRC = need('CHAIN_SRC');
 const databaseUrl = need('APP_DATABASE_URL');
 const PORT = { core: 3191, max: 3192, web: 3193 };
@@ -18,21 +17,6 @@ const core = `http://127.0.0.1:${PORT.core}`;
 const web = `http://127.0.0.1:${PORT.web}`;
 const shots = process.env.CHAIN_SHOTS ?? '/tmp/chain-shots';
 mkdirSync(shots, { recursive: true });
-const children = [];
-
-function run(name, dir, cmd, args, env = {}) {
-  const p = spawn(cmd, args, { cwd: `${SRC}/${dir}`, env: { ...process.env, ...env }, detached: true, stdio: ['ignore', 'inherit', 'inherit'] });
-  children.push(p);
-  return p;
-}
-async function up(url) {
-  for (let i = 0; i < 100; i++) {
-    if (await fetch(url).then((r) => r.ok, () => false)) return;
-    await sleep(200);
-  }
-  throw new Error(`Не поднялось: ${url}`);
-}
-const step = (text) => process.stdout.write(`— ${text}\n`);
 
 /** Шаги приложения: начальник назначает и возвращает, работник делает. Свою команду задаёт run.sh. */
 function app(env) {
@@ -59,7 +43,7 @@ async function chain(max) {
   await call(s.admin, 'PUT', '/houses/services', { items: [{ houseId: s.house.id, serviceId: s.area.id }] });
   // Заявки не из бота: номер у жителя должен совпадать с номером у сотрудников, а не считаться отдельно.
   for (let i = 0; i < 3; i++) await call(s.dispatcher.token, 'POST', '/tasks', { workTypeId: s.wt.id, title: 'Течь', address: { text: `ул. Другая, ${i + 1}` } });
-  run('bot', 'bot', 'node', ['dist/main.js'], { BOT_MODE: 'polling', MAX_BOT_TOKEN: 'chain-token', MAX_API_URL: `http://127.0.0.1:${PORT.max}`, CORE_URL: core, CORE_KEY: s.botKey });
+  startBot({ maxPort: PORT.max, maxToken: 'chain-token', core, coreKey: s.botKey });
 
   const number = await submit(max);
   step(`житель: заявка №${number} принята`);
@@ -84,18 +68,10 @@ async function chain(max) {
 }
 
 const max = startMax(PORT.max, 'chain-token');
-let code = 0;
-try {
-  run('core', 'server', 'node', ['dist/main.js'], { DATABASE_URL: databaseUrl, PORT: String(PORT.core), HOST: '127.0.0.1', PHOTOS_DIR: need('PHOTOS_DIR') });
+await main(async () => {
+  startCore(PORT.core);
   run('web', 'web', 'npx', ['vite', 'preview', '--port', String(PORT.web), '--strictPort', '--host', '127.0.0.1'], { CORE_URL: core });
   await Promise.all([up(`${core}/health`), up(web)]);
   await chain(max);
   process.stdout.write('Цепочка пройдена целиком\n');
-} catch (e) {
-  process.stderr.write(`Разрыв: ${e.stack}\n`);
-  code = 1;
-} finally {
-  for (const c of children) try { process.kill(-c.pid, 'SIGTERM'); } catch { /* уже завершился */ }
-  max.stop();
-}
-setTimeout(() => process.exit(code), 500);
+}, () => max.stop());
