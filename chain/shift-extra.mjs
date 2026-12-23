@@ -10,17 +10,17 @@ import { historyOf, refused, tasksOf } from './shift-steps.mjs';
 
 export async function noDuty(call, s) {
   const emergency = await call(s.admin, 'POST', '/services', { title: 'Аварийная-проверка', deliveryMode: 'on_duty' });
-  await call(s.admin, 'PATCH', `/people/${s.worker.id}`, { memberships: [{ serviceId: s.area.id, position: 'worker' }, { serviceId: emergency.id, position: 'worker' }] });
+  const onDuty = await s.person('Проверка Дежурный', 'duty', ['worker'], 'worker', emergency.id);
   const create = (n) => call(s.dispatcher.token, 'POST', '/tasks', { workTypeId: s.wt.id, serviceId: emergency.id, title: 'Течь', address: { text: `ул. Другая, ${n}` } });
   const waiting = await create(1);
   assert.deepEqual([waiting.status, waiting.assigneeId, waiting.attentionReason], ['new', null, 'no_one_on_duty']);
   assert.ok((await tasksOf(call, s, '&needsAttention=true')).some((t) => t.id === waiting.id), 'диспетчер видит её среди требующих внимания');
   const hour = 3_600_000;
   await call(s.admin, 'POST', `/services/${emergency.id}/duty`, {
-    personId: s.worker.id, startsAt: new Date(Date.now() - hour).toISOString(), endsAt: new Date(Date.now() + hour).toISOString(),
+    personId: onDuty.id, startsAt: new Date(Date.now() - hour).toISOString(), endsAt: new Date(Date.now() + hour).toISOString(),
   });
   const delivered = await create(2);
-  assert.deepEqual([delivered.status, delivered.assigneeId, delivered.needsAttention], ['assigned', s.worker.id, false]);
+  assert.deepEqual([delivered.status, delivered.assigneeId, delivered.needsAttention], ['assigned', onDuty.id, false]);
   assert.equal((await call(s.dispatcher.token, 'GET', `/tasks/${waiting.id}`)).status, 'new', 'прежняя сама никому не ушла');
 }
 

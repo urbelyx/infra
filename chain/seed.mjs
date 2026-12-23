@@ -34,9 +34,9 @@ export async function seed({ call, serverDir, databaseUrl, name = 'Провер�
   const orgId = out.match(/^Организация (\S+)/)[1];
   const admin = await firstLogin(call, `${prefix}.admin`, out.split('\n').at(-1));
   const area = await call(admin, 'POST', '/services', { title: 'ЖЭУ-проверка', deliveryMode: 'via_master' });
-  const person = async (name, role, roles, position) => {
+  const person = async (name, role, roles, position, serviceId = area.id) => {
     const login = `${prefix}.${role}`;
-    const p = await call(admin, 'POST', '/people', { name, roles, memberships: position ? [{ serviceId: area.id, position }] : [] });
+    const p = await call(admin, 'POST', '/people', { name, roles, memberships: position ? [{ serviceId, position }] : [] });
     await call(admin, 'PUT', `/people/${p.id}/credentials`, { login, temporaryPassword: 'temporary-pass-1' });
     return { id: p.id, login, name, token: await firstLogin(call, login, 'temporary-pass-1') };
   };
