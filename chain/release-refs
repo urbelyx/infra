@@ -1,5 +1,5 @@
 # Точные коммиты сборки, которую проверяет «Проверка перед выпуском» в черновике. Меняются вместе с составом сборки.
-server=8fb6e4235efee08c951bcc0aedb31016d5bfde9b
+server=aa3ce28d1ab99e3223bd5f51a86957760d49bad7
 bot=2f6906f58349d1c5c5335250be8a37bb50a79019
 web=4bc58f3bf6eba6e7ed2ba473eea179d2567d9ce0
 android=f97901f9602ef7095585a7c31ac4167b0e5cc200
