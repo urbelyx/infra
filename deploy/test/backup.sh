@@ -55,7 +55,8 @@ bin/status.sh | grep -q 'не сделана' || fail "status не показы�
 
 # Беда: пропали фото, удалена и добавлена задача, агент ушёл вперёд. Восстановить и сверить.
 box -v "$photos" "$DB_IMAGE" sh -c 'find /p -name "*1.jpg" -o -name "*2.jpg" | xargs rm -f'
-q "delete from core.task_photos; delete from core.tasks where id = '$task'; insert into channel.events (org_id, channel, event_id) values ('$org', 'max', 'after')"
+# Беда не спрашивает про ссылки: проверка связей на это одно действие выключена (на заявку ссылаются и сигналы, и журнал).
+q "set session_replication_role = replica; delete from core.task_photos; delete from core.tasks where id = '$task'; insert into channel.events (org_id, channel, event_id) values ('$org', 'max', 'after')"
 agent 'echo new > cursors.json && rm outbox/*'
 must_fail "восстановление без --replace" bin/restore.sh "$first"
 bin/restore.sh "$first" --replace | tee /tmp/restore.log
