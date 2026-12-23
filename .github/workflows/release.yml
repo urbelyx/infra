@@ -2,6 +2,9 @@ name: Проверка перед выпуском
 
 # Всё целиком на точных коммитах (chain/release.mjs). Отчёт отсюда нужен deploy/bin/update.sh, bot-up.sh и web-up.sh.
 on:
+  # В черновике — на коммитах из chain/release-refs.
+  pull_request:
+    paths: ['chain/**', 'deploy/trial/**', 'deploy/bin/trial*.sh', '.github/workflows/release.yml']
   workflow_dispatch:
     inputs:
       server: { description: 'Ветка или коммит server', default: develop }
@@ -13,6 +16,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   release:
@@ -51,6 +58,7 @@ jobs:
           mkdir -p "$CHAIN_SRC"
           for r in server bot web android; do
             ref=$(printenv "REF_$r")
+            if [ "$GITHUB_EVENT_NAME" = pull_request ]; then ref=$(sed -n "s/^$r=//p" infra/chain/release-refs); fi
             git init -q "$CHAIN_SRC/$r"
             git -C "$CHAIN_SRC/$r" fetch -q --depth 1 "https://github.com/urbelyx/$r.git" "$ref"
             git -C "$CHAIN_SRC/$r" checkout -q FETCH_HEAD
@@ -82,8 +90,10 @@ jobs:
       - name: Собрать из тех же веток
         run: |
           for r in server bot; do
+            ref=$(printenv "REF_$r")
+            if [ "$GITHUB_EVENT_NAME" = pull_request ]; then ref=$(sed -n "s/^$r=//p" chain/release-refs); fi
             git init -q "/tmp/src/$r"
-            git -C "/tmp/src/$r" fetch -q --depth 1 "https://github.com/urbelyx/$r.git" "$(printenv "REF_$r")"
+            git -C "/tmp/src/$r" fetch -q --depth 1 "https://github.com/urbelyx/$r.git" "$ref"
             git -C "/tmp/src/$r" checkout -q FETCH_HEAD
             tag=$(git -C "/tmp/src/$r" rev-parse --short=12 HEAD)
             docker build -q -t "urbelyx/$r:$tag" "/tmp/src/$r"
