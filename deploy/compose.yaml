@@ -53,6 +53,8 @@ services:
       # Ключ шифрования секретов второго шага входа (bin/install.sh и bin/update.sh создают его сами).
       TWO_FACTOR_KEY: ${TWO_FACTOR_KEY:-}
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-1200}
+      # Бот, агент и помощник: по ключу подключения, отдельно от людей.
+      RATE_LIMIT_CONNECTOR_PER_MINUTE: ${RATE_LIMIT_CONNECTOR_PER_MINUTE:-6000}
       RATE_LIMIT_LOGIN_PER_MINUTE: ${RATE_LIMIT_LOGIN_PER_MINUTE:-10}
       RATE_LIMIT_LOGIN_PER_ADDRESS_MINUTE: ${RATE_LIMIT_LOGIN_PER_ADDRESS_MINUTE:-60}
       # Уведомления на телефон: включаются только PUSH_ENABLED=true и ключом Firebase на сервере (PUSH_FCM_KEY).
@@ -145,6 +147,8 @@ services:
       CORE_URL: http://server:3000
       CORE_KEY: ${BOT_CORE_KEY:-}
       BOT_MODE: ${BOT_MODE:-polling}
+      # Не чаще стольких запросов к MAX в секунду, вместе с опросом.
+      MAX_SENDS_PER_SECOND: ${MAX_SENDS_PER_SECOND:-25}
       PORT: "3200"
     read_only: true
     depends_on:

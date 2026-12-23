@@ -16,6 +16,7 @@ for k in MAX_BOT_TOKEN BOT_CORE_KEY; do
 done
 [ -n "$(dc ps -q server 2>/dev/null)" ] || { echo "Ядро не запущено — сначала bin/install.sh" >&2; exit 1; }
 
+release_gate bot "$image"
 prev=$(env_get BOT_IMAGE)
 env_set BOT_IMAGE "$image"
 dc --profile bot up -d --no-deps bot

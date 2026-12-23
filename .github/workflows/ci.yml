@@ -78,7 +78,8 @@ jobs:
       - name: Панель рядом с ядром
         working-directory: deploy
         run: |
-          bin/web-up.sh --build ../web-src
+          test/release-gate.sh
+          WITHOUT_RELEASE_CHECK="проверка самой установки" bin/web-up.sh --build ../web-src
           curl -fs http://127.0.0.1:8090/ | grep -q '<div id="root">'
           curl -fsI http://127.0.0.1:8090/ | grep -qi '^content-security-policy:'
           code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/api/me)
