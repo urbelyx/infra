@@ -8,6 +8,7 @@ set -eu
 here=$(cd "$(dirname "$0")/../trial" && pwd)
 PROJECT=urbelyx-trial
 START_MEM_MB=${START_MEM_MB:-2300}   # свободной памяти до начала: пределы прогона 1280 МБ и запас
+START_LOAD=${START_LOAD:-1}           # средняя нагрузка до начала
 MIN_MEM_MB=${MIN_MEM_MB:-800}        # меньше — стоп
 MIN_DISK_GB=${MIN_DISK_GB:-15}
 MAX_SWAP_MB=${MAX_SWAP_MB:-200}      # на сколько может вырасти подкачка
@@ -34,7 +35,7 @@ check() {
   m=$(mem); d=$(disk); l=$(load)
   say "свободной памяти $m МБ, нужно от $START_MEM_MB" "$([ "$m" -ge "$START_MEM_MB" ] && echo 1)"
   say "свободно на диске $d ГБ, нужно от $((MIN_DISK_GB + 5))" "$([ "$d" -ge $((MIN_DISK_GB + 5)) ] && echo 1)"
-  say "нагрузка $l, предел 1" "$([ "$l" -le 1 ] && echo 1)"
+  say "нагрузка $l, предел $START_LOAD" "$([ "$l" -le "$START_LOAD" ] && echo 1)"
   say "действующее ядро отвечает (${WATCH_URL:-не проверяется})" "$(alive && echo 1)"
   say "прежнего прогона не осталось" "$([ -z "$(left)" ] && echo 1)"
   return $bad
