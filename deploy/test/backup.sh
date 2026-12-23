@@ -72,13 +72,14 @@ bin/restore.sh --undo "$(grep -o 'urbelyx_before_[0-9]*' /tmp/restore.log | head
 [ "$(q "select count(*) from channel.events where event_id = 'after'")" = 1 ] || fail "отмена не вернула прежнюю базу"
 ok "отмена восстановления"
 
-# Копия, с которой ядро не поднимается (миграция споткнётся): скрипт сам возвращает прежнюю базу.
-last_migration=$(q "select max(name) from core.schema_migrations")
-q "delete from core.schema_migrations where name = '$last_migration'"
+# Копия, с которой ядро не поднимается: скрипт сам возвращает прежнюю базу. Берём самую первую миграцию, она создаёт
+# таблицу и второй раз не пройдёт; последняя бывает повторяемой (0045 только меняет проверки), и копия оказалась бы годной.
+first_migration=$(q "select min(name) from core.schema_migrations")
+q "delete from core.schema_migrations where name = '$first_migration'"
 sleep 1; bin/backup.sh >/dev/null; broken=$(newest)
-q "insert into core.schema_migrations (name) values ('$last_migration')"
+q "insert into core.schema_migrations (name) values ('$first_migration')"
 must_fail "негодная копия — работает прежняя база" bin/restore.sh "$broken" --replace
-[ "$(q "select max(name) from core.schema_migrations")" = "$last_migration" ] && wait_health >/dev/null || fail "прежняя база не вернулась"
+[ "$(q "select min(name) from core.schema_migrations")" = "$first_migration" ] && wait_health >/dev/null || fail "прежняя база не вернулась"
 
 # Срок хранения: 100 выдуманных дней. Остаются 14 дней + 8 недель + 6 месяцев (с пересечениями), руками сделанная — всегда.
 i=1
