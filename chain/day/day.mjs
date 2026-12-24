@@ -112,7 +112,7 @@ async function day() {
     ...['lost', 'extra', 'wrongRoute', 'strangers', 'repeated'].filter((k) => found[k].length).map((k) => `${k}: ${found[k].length}`),
     ...(blind.length ? [`сверка не замечает: ${blind.join(', ')}`] : []), ...(report.соседняяОрганизация === 'не изменилась' ? [] : ['задета соседняя организация']), ...(outbox.waiting ? [`не отправлено сообщений: ${outbox.waiting}`] : []),
     ...(report.ответыЯдра.ошибокЯдра ? [`ошибок ядра: ${report.ответыЯдра.ошибокЯдра}`] : []),
-    ...report.долгиеОтветы.filter((x) => x.худший > LIMIT_MS).map((x) => `ядро отвечало дольше ${LIMIT_MS / 1000} с: ${x.запрос}`),
+    ...report.долгиеОтветы.filter((x) => x.худший > LIMIT_MS).map((x) => `ядро отвечало дольше ${LIMIT_MS / 1000} с: ${x.запрос}, ${x.худший} мс`),
   ];
   report.итог = bad.length ? 'НЕ ПРОЙДЕН' : 'ПРОЙДЕН';
   if (process.env.DAY_REPORT) {
