@@ -13,10 +13,13 @@ const count = (list) => list.reduce((m, x) => ({ ...m, [x]: (m[x] ?? 0) + 1 }), 
 /** Номер, под которым ядро помнит событие MAX: так его называет бот. */
 export const eventId = (u) => (u.update_type === 'message_callback' ? `button:${u.callback.callback_id}` : `message:${u.message.body.mid}`);
 
-/** Каждое событие, которое отправили жители, против того, что записало ядро: по номерам. stray — подброшенное нарочно, сверка о нём не знает. */
+/**
+ * Каждое событие, которое отправили жители, против того, что записало ядро: по номерам. stray — подброшенное нарочно, сверка о нём не знает.
+ * «history-…» — выдуманное прошлое предприятия (day/history.mjs), его никто сейчас не отправлял.
+ */
 export const delivery = ({ databaseUrl, orgId, max }) => compareIds(
   max.events.filter((e) => !e.stray).map((e) => eventId(e.update)),
-  rows(databaseUrl, `select event_id as id from channel.events where org_id = '${orgId}'`).map((e) => e.id),
+  rows(databaseUrl, `select event_id as id from channel.events where org_id = '${orgId}' and event_id not like 'history-%'`).map((e) => e.id),
 );
 
 /** Сколько раз житель получил то, что уже получал, даже если между повторами было другое сообщение. */
