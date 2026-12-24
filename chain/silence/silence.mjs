@@ -5,6 +5,7 @@ import { writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { rows } from '../load/ledger.mjs';
 import { startCrowdMax } from '../load/max-crowd.mjs';
+import { compareIds, troubles } from '../load/measure.mjs';
 import { startResident } from '../load/resident.mjs';
 import { main, need, startBot, startCore, step, stop, up } from '../programs.mjs';
 import { openScreen, startWeb } from '../screen.mjs';
@@ -53,12 +54,12 @@ async function world(scene, i, web) {
 const within = (sec, promise) => Promise.race([promise.then(() => true), sleep(sec * 1000).then(() => false)]);
 const since = (t) => Math.round((Date.now() - t) / 1000);
 
-/** Заявки и номера у жителей. Кого не ждали, тот может договаривать прямо сейчас: заявка уже есть, а номер в пути. Даём минуту сойтись. */
-async function count(orgId, residents) {
+/** Номера заявок в ядре против номеров у жителей. Кого не ждали, тот может договаривать прямо сейчас: заявка уже есть, а номер в пути. Даём минуту сойтись. */
+async function compared(orgId, residents) {
   for (let left = 30; ; left--) {
-    const tasks = rows(need('DATABASE_URL'), `select count(*)::int as n from core.tasks where org_id = '${orgId}'`)[0].n;
-    const answered = residents.filter((r) => r.number !== null).length;
-    if (tasks === answered || left === 0) return { tasks, answered };
+    const tasks = rows(need('DATABASE_URL'), `select number::int as n from core.tasks where org_id = '${orgId}'`).map((t) => t.n);
+    const why = troubles(compareIds(tasks, residents.flatMap((r) => r.number ?? [])));
+    if (!why.length || left === 0) return why;
     await sleep(2000);
   }
 }
@@ -84,13 +85,13 @@ async function play(scene, i, web) {
   const waited = [...(scene.kept && scene.interrupted !== false ? [caught] : []), ...(scene.kept ? during : []), after];
   await within(TALK_SEC, Promise.all(waited.map((r) => r.done)));
   const silent = waited.filter((r) => r.number === null).length;
-  const { tasks, answered } = await count(w.s.orgId, [first, caught, ...during, after]);
+  const astray = await compared(w.s.orgId, [first, caught, ...during, after]);
   const why = [
     ...(scene.shown && seen === null ? ['диспетчер не узнал'] : []),
     ...(!scene.shown && seen !== null ? ['ложная тревога'] : []),
     ...(cleared === null ? ['после починки строка не ушла'] : []),
     ...(silent ? [`жителей без номера заявки: ${silent} из ${waited.length}`] : []),
-    ...(tasks !== answered ? [`заявок ${tasks}, а номера у ${answered}`] : []),
+    ...astray.map((x) => `номера заявок у жителей: ${x}`),
   ];
   return { случай: scene.name, увиделЧерезСекунд: seen, панель: line, послеПочинкиУшлоЧерезСекунд: scene.shown ? cleared : null, безОтвета: silent, ждали: waited.length, почему: why };
 }

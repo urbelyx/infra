@@ -32,7 +32,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: сценарии ревью и нагрузка, only: 'review-core,review-panel,load', key: core }
+          - { name: сценарии ревью и нагрузка, only: 'measure,review-core,review-panel,load', key: core }
           - { name: приложение, only: review-app, key: app }
           - { name: 'цепочка, смена, правила вместе', only: 'chain,shift,joint', key: chain }
           - { name: рабочий день опросом, only: day, key: day }

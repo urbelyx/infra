@@ -51,6 +51,7 @@ export function reviewScenes({ book, people, staff, town, call }) {
       const t = await calledIn(staff.phoneCall('Садовая 2', 'ТЕЧЬ', 'пахнет газом, старая карточка'), 'звонок, старая карточка');
       const old = await alarm(t.id);
       for (const how of ['resolve', 'dismiss']) check(`${how} без отметки`, await staff.status(call(d, 'POST', `/signals/${old.id}/${how}`, {})), 400);
+      for (const how of ['resolve', 'dismiss']) check(`${how} без основания`, await staff.status(call(d, 'POST', `/signals/${old.id}/${how}`, { dangerAt: old.dangerAt })), 400);
       await edit(t.id, `${t.description}. Теперь сильно пахнет газом и на втором этаже`);
       check('старая отметка', await staff.status(staff.endDanger(s.chief, old)), 409);
       check('авария действует', Boolean(await alarmOf(t.id)));

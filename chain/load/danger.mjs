@@ -8,8 +8,9 @@ import { buildTown } from '../day/town.mjs';
 import { main, need, startBot, startCore, step, up } from '../programs.mjs';
 import { openScreen, startWeb } from '../screen.mjs';
 import { api } from '../seed.mjs';
-import { rows, spread } from './ledger.mjs';
+import { delivery, eventId, rows } from './ledger.mjs';
 import { startCrowdMax } from './max-crowd.mjs';
+import { between, DANGERS as KINDS, delays, isMemo, spread, troubles } from './measure.mjs';
 import { startMeter } from './meter.mjs';
 import { startResident } from './resident.mjs';
 
@@ -21,12 +22,11 @@ const HISTORY = num('DAY_HISTORY', 50_000);
 /** Сколько сообщений об опасности и через сколько секунд одно за другим: первое — когда наплыв уже начался. */
 const DANGERS = num('DANGER_N', 24);
 const EVERY_SEC = 5;
-/** Дольше этого, в секундах, ждать нельзя: памятка у жителя, сигнал в ядре, сигнал на экране диспетчера (панель сама обновляется раз в 10 секунд). */
+/** Дольше этого, в секундах, ждать нельзя: памятка у жителя, ядро отдало диспетчеру аварийный сигнал, его строка на экране (панель обновляется раз в 10 секунд). */
 const LIMIT = { памятка: num('DANGER_MEMO_SEC', 15), сигнал: num('DANGER_SIGNAL_SEC', 15), экран: num('DANGER_SCREEN_SEC', 25) };
 const GIVE_UP_SEC = num('LOAD_LIMIT_SEC', 400);
 /** Столько сотрудников держат панель открытой и обновляют списки, как это делает она. */
 const STAFF = 20;
-const WORDS = ['Пахнет газом', 'Искрит щиток, пахнет горелым', 'Хлещет кипяток из трубы', 'В подъезде дым', 'Человек застрял в лифте'];
 const STREET = 'Тревожная';
 const TOKEN = 'danger-token';
 const SECRET = 'danger_secret_'.repeat(3);
@@ -36,10 +36,10 @@ const meter = startMeter({ port: PORT + 3, target: core });
 const call = api(meter.url);
 const closing = [() => meter.stop()];
 
-/** Когда улица с домом впервые появилась на экране: { дом: время }. */
+/** Когда строка аварийного сигнала впервые появилась на экране: { номер заявки: время }. Место в ней может быть ещё не названо. */
 const watchScreen = `(() => {
   globalThis.firstSeen = {};
-  const look = () => { for (const m of (document.body?.innerText ?? '').matchAll(/${STREET}, (\\d+)/g)) globalThis.firstSeen[m[1]] ??= Date.now(); };
+  const look = () => { for (const tr of document.querySelectorAll('tr.sig.emg')) { const n = /№(\\d+)/.exec(tr.textContent)?.[1]; if (n) globalThis.firstSeen[n] ??= Date.now(); } };
   new MutationObserver(look).observe(document, { subtree: true, childList: true, characterData: true });
 })()`;
 
@@ -61,17 +61,14 @@ function openPanels(tokens) {
   return async () => { on = false; await Promise.race([Promise.all(loops), sleep(12_000)]); return { ...spread(ms), отказов: errors }; };
 }
 
-/** Когда ядро впервые отдало диспетчеру сигнал об этом доме. */
+/** Когда ядро впервые отдало диспетчеру аварийный сигнал: { номер заявки: время }. Просрочки и другие сигналы не в счёт. */
 function watchSignals(token) {
   const seen = new Map();
   let on = true;
   const loop = (async () => {
     while (on) {
       const { items } = await call(token, 'GET', '/signals?scope=mine').catch(() => ({ items: [] }));
-      for (const s of items) {
-        const house = new RegExp(`${STREET}, (\\d+)`).exec(JSON.stringify(s))?.[1];
-        if (house && !seen.has(house)) seen.set(house, { at: Date.now(), openedAt: Date.parse(s.openedAt) });
-      }
+      for (const s of items) if (s.kind === 'emergency' && s.taskNumber && !seen.has(s.taskNumber)) seen.set(s.taskNumber, Date.now());
       await sleep(500);
     }
   })();
@@ -86,14 +83,14 @@ async function danger() {
     more: { Северная: 50, Южная: 50, [STREET]: DANGERS },
   });
   if (HISTORY) step(`история предприятия: ${await fillHistory({ databaseUrl, town, tasks: HISTORY })}`);
-  const web = await startWeb(PORT + 4, core);
+  const web = await startWeb(PORT + 4, meter.url); // через счётчик: ошибка ядра видна и там, где её пережила панель
   const screen = await openScreen(web, town.dispatcher.login, watchScreen);
   closing.push(() => void screen.close());
   await screen.page.getByTitle('Сигналы', { exact: true }).click();
   await screen.page.getByRole('heading', { name: 'Сигналы' }).waitFor();
 
   const webhook = MODE === 'webhook' ? { port: PORT + 2, url: `http://127.0.0.1:${PORT + 2}/webhook/max`, secret: SECRET } : null;
-  const max = startCrowdMax({ port: PORT + 1, token: TOKEN, latencyMs: num('LOAD_MAX_LATENCY_MS', 100), rps: num('LOAD_MAX_RPS', 30), webhook });
+  const max = startCrowdMax({ port: PORT + 1, token: TOKEN, latencyMs: num('LOAD_MAX_LATENCY_MS', 100), rps: num('LOAD_MAX_RPS', 30), webhook, spoil: process.env.MEASURE_SPOIL });
   closing.push(() => max.stop());
   await startBot({ max, maxPort: PORT + 1, maxToken: TOKEN, core: meter.url, coreKey: town.botKey, webhook });
   const { resident } = startCast({ max, token: TOKEN, photos: null });
@@ -108,33 +105,46 @@ async function danger() {
   for (let i = 1; i <= DANGERS; i++) {
     await sleep(Math.max(0, from + i * EVERY_SEC * 1000 - Date.now()));
     const p = resident(`Опасность-${i}`);
-    const words = WORDS[i % WORDS.length];
-    const me = { house: String(i), words, p, saidAt: Date.now(), number: null };
+    const kind = KINDS[i % KINDS.length];
+    const words = kind.say;
+    const me = { house: String(i), kind, words, p, saidAt: Date.now(), number: null, endedAt: null };
     people.push(me);
-    me.done = p.apply(`${words}, ${STREET} ${i} кв ${i}`, { answers: [{ on: /что случилось|Опишите/i, say: words }], sec: GIVE_UP_SEC }).then((r) => { me.number = r.number; me.numberAt = r.last.at; }, (e) => { me.trouble = e.message; });
+    me.done = p.apply(`${words}, ${STREET} ${i} кв ${i}`, { answers: [{ on: /что случилось|Опишите/i, say: words }], sec: GIVE_UP_SEC }).then((r) => { me.number = r.number; me.endedAt = r.last.at; }, (e) => { me.trouble = e.message; });
   }
+  /** Какие заявки завели жители, написавшие об опасности: { чат: [номера] }. */
+  const taskNumbers = () => Map.groupBy(rows(databaseUrl, `select l.chat_id as chat, t.number from channel.task_links l join core.tasks t on t.id = l.task_id where l.org_id = '${town.orgId}' and l.chat_id in (${people.map((me) => `'${me.p.chat}'`)})`), (x) => Number(x.chat));
   const onScreen = () => screen.page.evaluate('globalThis.firstSeen');
   const until = Date.now() + GIVE_UP_SEC * 1000;
-  while (Date.now() < until && Object.keys(await onScreen()).length < DANGERS) await sleep(1000);
-  await Promise.race([Promise.all(people.map((me) => me.done)), sleep(until - Date.now())]); // номера заявок — тоже до конца
+  // Ждём всех: и опасных, и обычных. Иначе обращение, которое ещё в пути, не отличить от потерянного.
+  await Promise.race([Promise.all([...people, ...crowd].map((x) => x.done)), sleep(until - Date.now())]);
+  const missing = (shown) => [...taskNumbers().values()].filter((own) => !own.some((t) => shown[t.number])).length;
+  while (Date.now() < until && (taskNumbers().size < DANGERS || missing(await onScreen()))) await sleep(1000);
 
   const shown = await onScreen();
   await signals.stop();
-  const heard = new Map(rows(databaseUrl, `select event_id as id, extract(epoch from received_at) * 1000 as at from channel.events where org_id = '${town.orgId}'`).map((e) => [e.id, e.at]));
-  const after = (me, at) => (at ? Math.round((at - me.saidAt) / 100) / 10 : null);
+  const own = taskNumbers();
+  const heard = new Map(rows(databaseUrl, `select event_id as id, extract(epoch from received_at) * 1000 as at from channel.events where org_id = '${town.orgId}'`).map((e) => [e.id, Number(e.at)]));
+  const born = new Map(rows(databaseUrl, `select t.number, extract(epoch from min(s.opened_at)) * 1000 as at from core.signals s join core.tasks t on t.id = s.task_id where s.org_id = '${town.orgId}' and s.kind = 'emergency' group by 1`).map((x) => [x.number, Number(x.at)]));
+  const tenth = (ms) => (ms === null ? null : Math.round(ms / 100) / 10);
   const list = people.map((me) => {
-    const first = max.events.find((e) => e.chat === me.p.chat);
-    const memo = me.p.inbox().find((m) => /10[1-4]|112/.test(m.text));
+    const after = (at) => tenth(between(me.saidAt, at));
+    const mine = max.events.filter((e) => e.chat === me.p.chat && !e.stray);
+    const memos = me.p.inbox().filter((m) => isMemo(m.text, me.kind));
+    const tasks = (own.get(me.p.chat) ?? []).map((t) => t.number);
     return {
-      дом: me.house, слова: me.words, вЯдре: after(me, heard.get(`message:${first.update.message.body.mid}`)), памятка: after(me, memo?.at),
-      сигнал: after(me, signals.seen.get(me.house)?.at), экран: after(me, shown[me.house]), номер: after(me, me.numberAt), ...(me.trouble ? { ошибка: me.trouble } : {}),
+      дом: me.house, слова: me.words, вЯдре: after(heard.get(eventId(mine[0].update))), памятка: after(memos[0]?.at), создан: after(born.get(tasks[0])),
+      сигнал: after(signals.seen.get(tasks[0])), экран: after(shown[tasks[0]]), номер: after(me.p.inbox().find((m) => new RegExp(`№${tasks[0]}(?!\\d)`).test(m.text))?.at), конец: after(me.endedAt), заявок: tasks.length,
+      // Повторил слова об опасности — получит памятку ещё раз; чаще, чем писал, — это уже лишние.
+      памятокЛишних: Math.max(0, memos.length - mine.filter((e) => e.update.message?.body?.text?.includes(me.words)).length), ...(me.trouble ? { ошибка: me.trouble } : {}),
     };
   });
-  const of = (k) => { const v = list.map((x) => x[k]); return { ...spread(v.map((x) => (x === null ? null : x * 1000))), нет: v.filter((x) => x === null).length }; };
+  const of = (k) => delays(list.map((x) => (x[k] === null ? null : x[k] * 1000)));
+  const events = delivery({ databaseUrl, orgId: town.orgId, max });
+  const got = crowd.filter((r) => r.number !== null).length;
   const report = {
     способ: MODE, жителей: N, историяЗаявок: HISTORY, опасностей: DANGERS, секунд: Math.round((Date.now() - from) / 1000),
-    доЯдра: of('вЯдре'), памяткаЖителю: of('памятка'), сигналВЯдре: of('сигнал'), сигналНаЭкране: of('экран'), номерЗаявки: of('номер'),
-    наплывПолучилНомер: crowd.filter((r) => r.number !== null).length, спискиВПанелях: await panels(), ответыЯдра: meter.report(),
+    доЯдра: of('вЯдре'), памяткаЖителю: of('памятка'), сигналСоздан: of('создан'), сигналОтданДиспетчеру: of('сигнал'), сигналНаЭкране: of('экран'), номерЗаявки: of('номер'), разговорОкончен: of('конец'),
+    наплывПолучилНомер: got, событий: events, спискиВПанелях: await panels(), ответыЯдра: meter.report(),
   };
   process.stdout.write(`${JSON.stringify(report, null, 1)}\n`);
   if (process.env.DANGER_REPORT) writeFileSync(`${process.env.DANGER_REPORT}.json`, JSON.stringify({ report, list }, null, 1));
@@ -142,7 +152,19 @@ async function danger() {
     const late = list.filter((x) => x[k] === null || x[k] > sec);
     return late.length ? [`${k} дольше ${sec} с или нет совсем: ${late.length} из ${DANGERS}`] : [];
   });
-  if (report.ответыЯдра.ошибокЯдра) bad.push(`ошибок ядра: ${report.ответыЯдра.ошибокЯдра}`);
+  for (const [k, what] of [['вЯдре', 'не дошло до ядра'], ['номер', 'номера заявки нет'], ['конец', 'разговор не окончен']]) {
+    const none = list.filter((x) => x[k] === null).length;
+    if (none) bad.push(`${what}: ${none} из ${DANGERS}`);
+  }
+  const other = people.filter((me) => me.number !== null && me.number !== own.get(me.p.chat)?.[0].number);
+  if (other.length) bad.push(`житель получил чужой номер: ${other.length} из ${DANGERS}`);
+  if (list.some((x) => x.заявок > 1)) bad.push(`заявок больше одной: ${list.filter((x) => x.заявок > 1).length} из ${DANGERS}`);
+  if (list.some((x) => x.памятокЛишних)) bad.push(`памятка пришла лишний раз: ${list.filter((x) => x.памятокЛишних).length} из ${DANGERS}`);
+  if (got !== N) bad.push(`из наплыва номер получили ${got} из ${N}`);
+  bad.push(...troubles(events).map((x) => `события ${x}`));
+  const { ошибокЯдра, безОтвета } = report.ответыЯдра;
+  if (ошибокЯдра || безОтвета) bad.push(`ошибок ядра: ${ошибокЯдра}, без ответа: ${безОтвета}`);
+  if (report.спискиВПанелях.отказов) bad.push(`списки в панелях не открылись: ${report.спискиВПанелях.отказов}`);
   if (bad.length) throw new Error(bad.join('; '));
   process.stdout.write('Опасность посреди наплыва: пройдено\n');
 }

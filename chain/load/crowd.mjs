@@ -4,8 +4,9 @@ import { writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { main, need, startBot, startCore, step, stop, up } from '../programs.mjs';
 import { api, seed } from '../seed.mjs';
-import { ledger, spread } from './ledger.mjs';
+import { ledger } from './ledger.mjs';
 import { startCrowdMax } from './max-crowd.mjs';
+import { spread, troubles } from './measure.mjs';
 import { startMeter } from './meter.mjs';
 import { startResident } from './resident.mjs';
 
@@ -72,7 +73,7 @@ async function crowd() {
   const s = await seed({ call, serverDir: `${need('CHAIN_SRC')}/server`, databaseUrl: env.DATABASE_URL, name: 'Проверка нагрузки', prefix: `load${Date.now().toString(36)}` });
   await houses(s);
   const webhook = MODE === 'webhook' ? { port: PORT + 2, url: `http://127.0.0.1:${PORT + 2}/webhook/max`, secret: SECRET } : null;
-  max = startCrowdMax({ port: PORT + 1, token: TOKEN, latencyMs: num('LOAD_MAX_LATENCY_MS', 100), rps: num('LOAD_MAX_RPS', 30), webhook });
+  max = startCrowdMax({ port: PORT + 1, token: TOKEN, latencyMs: num('LOAD_MAX_LATENCY_MS', 100), rps: num('LOAD_MAX_RPS', 30), webhook, spoil: process.env.MEASURE_SPOIL });
   const bot = () => startBot({ max, maxPort: PORT + 1, maxToken: TOKEN, core: meter.url, coreKey: s.botKey, webhook });
   running.bot = await bot();
   const panel = watchPanel(s.dispatcher.token);
@@ -106,8 +107,9 @@ async function crowd() {
   const good = report.судьбы['заявка есть, номер у жителя'] ?? 0;
   const { ошибокЯдра, останавливалось, безОтвета } = report.ответыЯдра;
   const broken = CORE_RESTARTS ? ошибокЯдра - останавливалось : ошибокЯдра + безОтвета;
-  if (good !== N || report.заявок !== N || report.повторныеСообщенияЖителю > REPEATS_ALLOWED || broken > 0) {
-    throw new Error(`Чисто прошли ${good} из ${N}, заявок ${report.заявок}, повторных сообщений ${report.повторныеСообщенияЖителю} (допустимо ${REPEATS_ALLOWED}), ошибок ядра ${broken}`);
+  const astray = troubles(report.событий);
+  if (good !== N || report.заявок !== N || report.повторныеСообщенияЖителю > REPEATS_ALLOWED || broken > 0 || astray.length) {
+    throw new Error(`Чисто прошли ${good} из ${N}, заявок ${report.заявок}, повторных сообщений ${report.повторныеСообщенияЖителю} (допустимо ${REPEATS_ALLOWED}), ошибок ядра ${broken}, события: ${astray.join('; ') || 'дошли все'}`);
   }
 }
 

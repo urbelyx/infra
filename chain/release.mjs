@@ -23,6 +23,8 @@ const RESTARTS = '3:SIGTERM,12:SIGKILL,24:core:SIGKILL';
 const PARTS = ['server', 'bot', 'agent', 'web', 'android'];
 
 const STEPS = [
+  // Сначала сам измеритель: на заведомо плохих случаях он обязан показать ошибку, иначе его числам верить нельзя.
+  { code: 'measure', title: 'Измеритель замечает пропажи, повторы и чужие сообщения', cmd: ['load/measure-check.mjs'] },
   { code: 'review-core', title: 'Сценарии независимых ревью: ядро', cmd: ['review/run-review.sh', 'core'] },
   { code: 'review-panel', title: 'Сценарии независимых ревью: панель', cmd: ['review/run-review.sh', 'panel'] },
   { code: 'review-app', title: 'Сценарии независимых ревью: приложение', cmd: ['review/run-review.sh', 'app'] },

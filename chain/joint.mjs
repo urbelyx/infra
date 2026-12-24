@@ -233,6 +233,7 @@ async function panelButtons(s, director, master, { open, own, todo }, gas) {
     await boss.getByTitle('Сигналы').click();
     const alarm = boss.locator('tr.sig.emg', { hasText: 'Другая, 51' });
     await alarm.getByRole('button', { name: 'Авария устранена' }).click();
+    await alarm.getByLabel('Основание').fill('Проверил мастер, запаха нет');
     await alarm.getByRole('button', { name: 'Да, устранена' }).click();
     await alarm.waitFor({ state: 'detached' });
     await boss.screenshot({ path: `${process.env.CHAIN_SHOTS ?? '/tmp'}/joint-resolved.png` });

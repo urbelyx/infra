@@ -1,5 +1,6 @@
 // Сверка: что стало с каждым обращением. Сравнивает журнал поддельного MAX и жителей с базой ядра напрямую.
 import { execFileSync } from 'node:child_process';
+import { between, compareIds, spread } from './measure.mjs';
 
 /** Запрос к базе от имени владельца проверочной базы; ответ — массив объектов. */
 export function rows(databaseUrl, sql) {
@@ -7,25 +8,25 @@ export function rows(databaseUrl, sql) {
   return JSON.parse(out);
 }
 
-const quantile = (values, p) => {
-  const a = values.filter((v) => v !== null).sort((x, y) => x - y);
-  return a.length ? a[Math.floor((a.length - 1) * p)] : null;
-};
-const seconds = (ms) => (ms === null ? null : Math.round(ms / 100) / 10);
-const mean = (values) => { const a = values.filter((v) => v !== null); return a.length ? a.reduce((n, v) => n + v, 0) / a.length : null; };
-export const spread = (values) => ({ mean: seconds(mean(values)), median: seconds(quantile(values, 0.5)), p95: seconds(quantile(values, 0.95)), max: seconds(quantile(values, 1)) });
 const count = (list) => list.reduce((m, x) => ({ ...m, [x]: (m[x] ?? 0) + 1 }), {});
 
 /** Номер, под которым ядро помнит событие MAX: так его называет бот. */
-const eventId = (u) => (u.update_type === 'message_callback' ? `button:${u.callback.callback_id}` : `message:${u.message.body.mid}`);
+export const eventId = (u) => (u.update_type === 'message_callback' ? `button:${u.callback.callback_id}` : `message:${u.message.body.mid}`);
 
-/** Одинаковые подряд сообщения одному жителю: он прочитал то же самое дважды. */
+/** Каждое событие, которое отправили жители, против того, что записало ядро: по номерам. stray — подброшенное нарочно, сверка о нём не знает. */
+export const delivery = ({ databaseUrl, orgId, max }) => compareIds(
+  max.events.filter((e) => !e.stray).map((e) => eventId(e.update)),
+  rows(databaseUrl, `select event_id as id from channel.events where org_id = '${orgId}'`).map((e) => e.id),
+);
+
+/** Сколько раз житель получил то, что уже получал, даже если между повторами было другое сообщение. */
 function repeats(max) {
-  const last = new Map();
+  const known = new Set();
   let n = 0;
   for (const m of max.sent) {
-    if (last.get(m.chat) === m.text) n++;
-    last.set(m.chat, m.text);
+    const key = `${m.chat} ${m.text}`;
+    if (known.has(key)) n++;
+    known.add(key);
   }
   return n;
 }
@@ -33,8 +34,9 @@ function repeats(max) {
 export function ledger({ databaseUrl, orgId, max, residents }) {
   const tasks = rows(databaseUrl, `select l.chat_id, t.id, t.number, t.created_at from channel.task_links l join core.tasks t on t.id = l.task_id where l.org_id = '${orgId}'`);
   const outbox = rows(databaseUrl, `select chat_id, sent_at is not null as sent, failed_at is not null as failed, attempts from channel.outbox where org_id = '${orgId}'`);
-  const heard = new Set(rows(databaseUrl, `select event_id as id from channel.events where org_id = '${orgId}'`).map((e) => e.id));
-  const missing = max.events.filter((e) => !heard.has(eventId(e.update)));
+  const ids = delivery({ databaseUrl, orgId, max });
+  const gone = new Set(ids.пропали);
+  const missing = max.events.filter((e) => gone.has(eventId(e.update)));
   const all = rows(databaseUrl, `select count(*)::int as n from core.tasks where org_id = '${orgId}'`)[0].n;
   const byChat = new Map();
   for (const t of tasks) byChat.set(Number(t.chat_id), [...(byChat.get(Number(t.chat_id)) ?? []), t]);
@@ -56,10 +58,10 @@ export function ledger({ databaseUrl, orgId, max, residents }) {
   return {
     fates,
     summary: {
-      жителей: residents.length, судьбы: count(fates.map((f) => f.судьба)), заявок: all, событий: { отправлено: max.events.length, вЯдре: heard.size, неДошло: missing.length },
-      первыйОтвет: spread(residents.map((r) => r.firstReplyAt && r.firstReplyAt - r.startedAt)),
-      номерПолучен: spread(residents.map((r) => r.numberAt && r.numberAt - r.startedAt)),
-      отКнопкиДоНомера: spread(residents.map((r) => (r.numberAt && r.sentAt ? r.numberAt - r.sentAt : null))),
+      жителей: residents.length, судьбы: count(fates.map((f) => f.судьба)), заявок: all, событий: ids,
+      первыйОтвет: spread(residents.map((r) => between(r.startedAt, r.firstReplyAt))),
+      номерПолучен: spread(residents.map((r) => between(r.startedAt, r.numberAt))),
+      отКнопкиДоНомера: spread(residents.map((r) => between(r.sentAt, r.numberAt))),
       повторыСобытий: max.events.reduce((n, e) => n + Math.max(0, e.attempts - 1), 0),
       повторныеСообщенияЖителю: repeats(max), нетерпеливыхПовторов: residents.reduce((n, r) => n + r.again, 0),
       очередь: { всего: outbox.length, отправлено: outbox.filter((o) => o.sent).length, снято: outbox.filter((o) => o.failed).length, сПовтором: outbox.filter((o) => o.attempts > 1).length },

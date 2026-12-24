@@ -2,7 +2,8 @@
 // Каждый сценарий сверяет ожидаемое с фактическим, в конце — общая сверка по базе и отчёт. Запуск — run-day.sh.
 import { writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { rows, spread } from '../load/ledger.mjs';
+import { delivery, rows } from '../load/ledger.mjs';
+import { between, delays, troubles } from '../load/measure.mjs';
 import { startCrowdMax } from '../load/max-crowd.mjs';
 import { startMeter } from '../load/meter.mjs';
 import { main, need, startBot, startCore, step, up } from '../programs.mjs';
@@ -93,20 +94,21 @@ async function day() {
   const after = footprint(neighbour.orgId);
   const outbox = rows(databaseUrl, `select count(*) filter (where sent_at is not null)::int as sent, count(*) filter (where failed_at is not null)::int as failed,
     count(*) filter (where sent_at is null and failed_at is null)::int as waiting from channel.outbox where org_id = '${town.orgId}' and created_at > now() - interval '2 days'`)[0];
+  const события = delivery({ databaseUrl, orgId: town.orgId, max });
   const replies = [...cast].map((chat) => {
     const first = max.events.find((e) => e.chat === chat);
     const m = max.sent.find((x) => x.chat === chat);
-    return first && m ? m.at - first.createdAt : null;
+    return between(first?.createdAt, m?.at);
   });
   const report = {
     способ: MODE, минут: Math.round((Date.now() - from) / 6000) / 10, жителей: cast.size, заявок: tasks.length, ожидалось: book.expected.length,
     сверка: found, сверкаНеЗаметила: blind, соседняяОрганизация: JSON.stringify(before) === JSON.stringify(after) ? 'не изменилась' : { before, after },
-    историяЗаявок: history, долгиеОтветы: speed.slowest(), ответыЯдра: meter.report(), первыйОтветЖителю: spread(replies), очередьСообщений: outbox, фотоОтдано: photos.given, запросыБотаКMAX: max.calls, сценарии: book.scenes,
+    историяЗаявок: history, долгиеОтветы: speed.slowest(), ответыЯдра: meter.report(), первыйОтветЖителю: delays(replies), события, очередьСообщений: outbox, фотоОтдано: photos.given, запросыБотаКMAX: max.calls, сценарии: book.scenes,
   };
   const bad = [
     ...book.scenes.filter((x) => !x.ok).map((x) => x.name),
     ...['lost', 'extra', 'wrongRoute', 'strangers', 'repeated'].filter((k) => found[k].length).map((k) => `${k}: ${found[k].length}`),
-    ...(blind.length ? [`сверка не замечает: ${blind.join(', ')}`] : []), ...(report.соседняяОрганизация === 'не изменилась' ? [] : ['задета соседняя организация']), ...(outbox.waiting ? [`не отправлено сообщений: ${outbox.waiting}`] : []),
+    ...troubles(события).map((x) => `события ${x}`), ...(blind.length ? [`сверка не замечает: ${blind.join(', ')}`] : []), ...(report.соседняяОрганизация === 'не изменилась' ? [] : ['задета соседняя организация']), ...(outbox.waiting ? [`не отправлено сообщений: ${outbox.waiting}`] : []),
     ...(report.ответыЯдра.ошибокЯдра ? [`ошибок ядра: ${report.ответыЯдра.ошибокЯдра}`] : []),
     ...report.долгиеОтветы.filter((x) => x.худший > LIMIT_MS).map((x) => `ядро отвечало дольше ${LIMIT_MS / 1000} с: ${x.запрос}, ${x.худший} мс`),
   ];
