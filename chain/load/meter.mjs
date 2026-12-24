@@ -26,6 +26,7 @@ export function startMeter({ port, target }) {
     res.on('close', () => { if (!res.writableFinished) up.destroy(); });
     req.pipe(up);
   }).listen(port, '127.0.0.1');
+  server.keepAliveTimeout = 0; // соединение закрывает спрашивающий: закрой его мы сами, новый запрос мог бы попасть в уже закрытое
   return {
     url: `http://127.0.0.1:${port}`,
     /** Сколько ответов дало ядро, сколько из них ошибок 5xx, сколько раз не ответило. отказы — все ответы от 400 и выше по адресам. */

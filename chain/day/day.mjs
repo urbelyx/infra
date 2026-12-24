@@ -49,7 +49,7 @@ async function day() {
   const stamp = Date.now().toString(36);
   const town = await buildTown({ ...base, name: 'Прогон рабочего дня (проверка)', prefix: `day${stamp}` });
   const history = num('DAY_HISTORY', 0);
-  if (history) step(`история предприятия: ${fillHistory({ databaseUrl, town, tasks: history })}`);
+  if (history) step(`история предприятия: ${await fillHistory({ databaseUrl, town, tasks: history })}`);
   const neighbour = await seed({ ...base, name: 'Соседняя организация (проверка)', prefix: `near${stamp}` });
   await call(neighbour.dispatcher.token, 'POST', '/tasks', { workTypeId: neighbour.wt.id, title: 'Чужая заявка', address: { text: 'ул. Мирная, 1' } });
   const before = footprint(neighbour.orgId);

@@ -79,7 +79,7 @@ async function playAll() {
 }
 
 /** Отчёты частей, пройденных порознь, в один: коммиты обязаны совпадать, ни одна проверка не пропала и не взята дважды. */
-export function merge(reports) {
+function merge(reports) {
   const parts = reports[0]?.parts ?? {};
   const same = reports.every((r) => JSON.stringify(r.parts) === JSON.stringify(parts));
   const all = reports.flatMap((r) => r.steps);
