@@ -79,9 +79,15 @@ export function reportChecks({ call, core, check, status }) {
     for (let i = 0; i < 160; i++) { r = await view(s.chief); if (r.state === 'awaiting_review') break; await new Promise((x) => setTimeout(x, 500)); }
     check('67: неполный отчёт ждёт начальника, видно «1 из 2»', r.state === 'awaiting_review' && r.holdReason === 'author_off' && r.photosUploaded === 1 && r.photosExpected === 2 && !!r.authorOffAt, `${r.state} ${r.holdReason} ${r.photosUploaded}/${r.photosExpected}`);
     check('67: заявка сама не выполнена', (await call(s.chief.token, 'GET', `/tasks/${t.id}`)).status === 'in_progress');
-    const list = (await view(s.dispatcher)).allowed;
-    check('67: диспетчер может назначить проверку, но не принять', list.includes('recheck') && !list.includes('accept') && (await status(call(s.dispatcher.token, 'POST', `/task-reports/${id}/accept`, {}))) === 403, list.join());
-    await call(s.dispatcher.token, 'POST', `/task-reports/${id}/recheck`, { assigneeId: s.worker.id, note: 'Проверить кран' });
+    // Правило владельца: руководитель → заместитель → диспетчер. Пока начальник доступен, диспетчер проверку не назначает.
+    const recheck = () => status(call(s.dispatcher.token, 'POST', `/task-reports/${id}/recheck`, { assigneeId: s.worker.id, note: 'Проверить кран' }));
+    const allowed = async () => (await view(s.dispatcher)).allowed;
+    check('67: начальник доступен — диспетчер не принимает и проверку не назначает', !(await allowed()).some((x) => ['recheck', 'accept'].includes(x)) && (await recheck()) === 403, (await allowed()).join());
+    const away = await call(s.admin, 'POST', '/absences', { personId: s.chief.id, kind: 'sick', startsAt: at(1), endsAt: at(-60) });
+    const list = await allowed();
+    check('67: начальника и заместителя нет — диспетчер может назначить проверку, но не принять', list.includes('recheck') && !list.includes('accept') && (await status(call(s.dispatcher.token, 'POST', `/task-reports/${id}/accept`, {}))) === 403, list.join());
+    check('67: диспетчер назначил повторную проверку', (await recheck()) === 200);
+    await call(s.admin, 'DELETE', `/absences/${away.id}`);
     const after = await call(s.chief.token, 'GET', `/tasks/${t.id}`);
     check('67: повторная проверка у другого исполнителя, прежний отчёт сохранён', after.assigneeId === s.worker.id && after.status === 'assigned' && (await view(s.chief)).text === 'Заменил кран', after.status);
     check('67+58: сигнал о газе отчётом не снят', (await call(s.dispatcher.token, 'GET', '/signals?scope=all')).items.some((x) => x.taskId === t.id && x.kind === 'emergency'));

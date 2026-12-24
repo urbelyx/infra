@@ -16,6 +16,7 @@ const only = process.env.RELEASE_ONLY?.split(',');
 mkdirSync(dirname(out), { recursive: true });
 
 const STEPS = [
+  { code: 'review', title: 'Сценарии трёх независимых ревью: постоянные тесты ядра', cmd: ['review/run-review.sh'] },
   { code: 'chain', title: 'Цепочка заявки: житель, диспетчер, начальник, работник (панель и приложение)', cmd: ['run.sh'], env: { CHAIN_ONLY: 'chain' } },
   { code: 'shift', title: 'Контрольная смена: повторы, потерянные ответы, две организации', cmd: ['run.sh'], env: { CHAIN_ONLY: 'shift' } },
   { code: 'joint', title: 'Правила разных частей вместе', cmd: ['run-joint.sh'] },

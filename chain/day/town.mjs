@@ -19,7 +19,7 @@ const WORKS = [
 
 const houseItem = (street, number) => ({ externalId: `${street}-${number}`, address: { text: `ул. ${street}, ${number}`, street, number: String(number) }, active: true });
 /** Три обращения по одному дому за час — уже «возможная авария», поэтому у каждого сценария свои дома. */
-const STREETS = { Мирная: 12, Трудовая: 20, Степная: 8, Озёрная: 6, Луговая: 3, Дальняя: 2, Ничейная: 1 };
+const STREETS = { Мирная: 12, Трудовая: 20, Степная: 8, Озёрная: 6, Луговая: 3, Садовая: 10, Дальняя: 2, Ничейная: 1 };
 
 export async function buildTown({ call, serverDir, databaseUrl, name, prefix }) {
   const s = await seed({ call, serverDir, databaseUrl, name, prefix });
@@ -80,14 +80,14 @@ export async function buildTown({ call, serverDir, databaseUrl, name, prefix }) 
   for (const street of Object.keys(STREETS)) {
     for (const h of (await call(s.admin, 'GET', `/houses?q=${encodeURIComponent(street)}&limit=50`)).items) houses[h.addressText.replace('ул. ', '').replace(', ', ' ')] = h.id;
   }
-  const areaOf = { Мирная: s.area, Степная: area2, Луговая: area3, Озёрная: s.area, Трудовая: s.area, Дальняя: s.area };
+  const areaOf = { Мирная: s.area, Степная: area2, Луговая: area3, Озёрная: s.area, Садовая: s.area, Трудовая: s.area, Дальняя: s.area };
   await call(s.admin, 'PUT', '/houses/services', { items: Object.entries(houses).filter(([k]) => areaOf[k.split(' ')[0]]).map(([k, houseId]) => ({ houseId, serviceId: areaOf[k.split(' ')[0]].id })) });
 
   // Дом другой организации: решение диспетчера. Обычные заявки таких домов — диспетчеру (в действующей установке это пока выключено).
   const partner = await post('/partners', { title: 'УК «Соседи» (проверка)', kinds: ['management'], phone: '0-00-02' });
   await call(s.admin, 'PATCH', `/partners/${partner.id}`, { contactChecked: true });
   await call(s.dispatcher.token, 'POST', `/houses/${houses['Дальняя 1']}/owner`, { kind: 'partner', partnerId: partner.id, basis: 'Проверка' });
-  cli(serverDir, databaseUrl, 'houses-merge', 'scope', s.orgId, '--section', 'ул. Мирная', '--section', 'ул. Степная', '--section', 'ул. Луговая', '--section', 'ул. Озёрная', '--section', 'ул. Трудовая', '--section', 'ул. Выдуманная', '--section', 'ул. Ничейная', '--section', 'ул. Дальняя', '--foreign-to-dispatcher', 'on');
+  cli(serverDir, databaseUrl, 'houses-merge', 'scope', s.orgId, '--section', 'ул. Мирная', '--section', 'ул. Степная', '--section', 'ул. Луговая', '--section', 'ул. Садовая', '--section', 'ул. Озёрная', '--section', 'ул. Трудовая', '--section', 'ул. Выдуманная', '--section', 'ул. Ничейная', '--section', 'ул. Дальняя', '--foreign-to-dispatcher', 'on');
 
   for (const kind of ['outage_register', 'outage_confirm', 'outage_close']) {
     await call(staff.hr.token, 'POST', '/delegations', { personId: s.dispatcher.id, kind, serviceId: null, reason: 'Проверка' });

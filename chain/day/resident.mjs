@@ -35,6 +35,8 @@ export function startCast({ max, token, photos }) {
       },
       /** MAX прислал боту все прежние события этого жителя ещё раз, с теми же номерами. */
       repeatAll: () => events.slice().forEach((e) => max.emit(chat, e.kind, e.update)),
+      /** То же, но только последнее событие. */
+      repeatLast: () => { const e = events.at(-1); max.emit(chat, e.kind, e.update); },
       inbox: () => max.inbox(chat),
       /** Следующее сообщение бота, подходящее под образец. Прочитанное раньше не считается. */
       async hear(pattern, sec = 60) {

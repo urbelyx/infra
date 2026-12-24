@@ -49,7 +49,7 @@ export function staffActions({ core, call, town }) {
   /** Действующая авария по заявке; null — её нет. */
   const danger = async (task) => (await call(d, 'GET', '/signals?scope=all')).items.find((x) => x.kind === 'emergency' && [task.id, task.emergencyGroup].includes(x.subjectId)) ?? null;
   /** «Авария устранена», как в панели: с отметкой, какую опасность человек видел на карточке. */
-  const endDanger = (who, alarm) => call(who.token, 'POST', `/signals/${alarm.id}/resolve`, { dangerAt: alarm.dangerAt });
+  const endDanger = (who, alarm) => call(who.token, 'POST', `/signals/${alarm.id}/resolve`, { dangerAt: alarm.dangerAt ?? null });
 
   /** Сдал работу по аварии: заявка выполнена, сигнал горит, принять нельзя, пока человек не отметит «Авария устранена». */
   async function closeDanger(check, id, { worker, chief }) {

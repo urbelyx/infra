@@ -40,6 +40,7 @@ export function dangerScenes({ book, people, staff, town, call }) {
     await scene('работника отключили во время отправки отчёта', 'отчёт с «1 из 2 фото» у начальника, заявка сама не закрыта, принять можно только после «Авария устранена»', async (check) => {
       const { task, id } = await interrupted(check, s.leaver1, 'Луговая 1', 'отчёт отключённого, начальник');
       await asked(s.chief3, task.id);
+      check('начальник доступен: диспетчер проверку не назначает', await staff.status(decide(s.dispatcher, id, 'recheck', { assigneeId: s.worker4.id })), 403);
       check('при аварии отчёт не принять', await staff.refusal(decide(s.chief3, id, 'accept')), 'emergency_active');
       await staff.endDanger(s.chief3, await staff.danger(await staff.get(task.id)));
       check('начальник принял вручную', (await decide(s.chief3, id, 'accept')).state, 'accepted');
