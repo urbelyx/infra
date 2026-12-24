@@ -51,10 +51,10 @@ wait_health() {
 }
 
 # Новую версию ставим только с зелёным отчётом проверки перед выпуском (chain/release.mjs) ровно об этом коммите.
-#   release_gate <server|bot|web> <образ>    RELEASE_REPORT=<report.json> — где отчёт.
+#   release_gate <server|bot|agent|web> <образ>    RELEASE_REPORT=<report.json> — где отчёт.
 # Возврат на образ, который уже стоял, отчёта не требует. Крайний случай — WITHOUT_RELEASE_CHECK="<причина>": причина останется в журнале.
 # В отчёте обязаны быть все проверки списка (те же, что в chain/release.mjs): отчёт, сделанный до появления новой проверки, не годится.
-RELEASE_STEPS="review-core review-panel review-app chain shift joint day day-webhook load"
+RELEASE_STEPS="review-core review-panel review-app chain shift joint day day-webhook load restart restart-webhook outage silence stek danger"
 release_gate() {
   part=$1; tag=${2##*:}; journal="$DEPLOY_DIR/release-journal.txt"
   now=$(env_get "$(echo "$part" | tr a-z A-Z)_IMAGE")

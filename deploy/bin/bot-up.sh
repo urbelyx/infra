@@ -2,7 +2,8 @@
 # Запуск или обновление бота MAX (профиль bot).
 #   bin/bot-up.sh --build <папка с кодом bot> | --image <образ>
 # Нужно в .env (права только владельцу): MAX_BOT_TOKEN, BOT_CORE_KEY (bin/agent-key.sh issue <орг> "Бот MAX" messenger).
-# Бот сам опрашивает MAX (BOT_MODE=polling): подписки на вебхук в MAX быть не должно, иначе MAX не отдаёт обновления опросом.
+# BOT_MODE=polling — бот сам опрашивает MAX: подписки на вебхук в MAX быть не должно, иначе MAX не отдаёт обновления опросом.
+# BOT_MODE=webhook — ещё MAX_WEBHOOK_URL и MAX_WEBHOOK_SECRET: подписку бот ставит сам.
 . "$(dirname "$0")/lib.sh"
 
 case "${1:-}" in

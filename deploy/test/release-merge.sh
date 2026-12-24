@@ -6,7 +6,7 @@ dir=$(mktemp -d); trap 'rm -rf "$dir"' EXIT
 steps=$(sed -n "s/^  { code: '\([a-z-]*\)'.*/\1/p" "$src/chain/release.mjs" | xargs)
 part() { # проверка, прошла ли, коммит ядра, папка
   mkdir -p "$dir/in/${4:-$1}"
-  printf '{"result":"failed","parts":{"server":"%s","bot":"b","web":"w","android":"a","infra":"i"},"steps":[{"code":"%s","title":"%s","ok":%s,"sec":1}]}' "$3" "$1" "$1" "$2" > "$dir/in/${4:-$1}/report.json"
+  printf '{"result":"failed","parts":{"server":"%s","bot":"b","agent":"g","web":"w","android":"a","infra":"i"},"steps":[{"code":"%s","title":"%s","ok":%s,"sec":1}]}' "$3" "$1" "$1" "$2" > "$dir/in/${4:-$1}/report.json"
 }
 whole() { rm -rf "$dir/in"; for s in $steps; do part "$s" true c1; done; }
 merge() { RELEASE_REPORT="$dir/out/report" node "$src/chain/release.mjs" merge "$dir/in" >/dev/null 2>&1; }
