@@ -60,7 +60,7 @@ function variants(path, op, shared, contract, ids) {
 /** Обойти всё. Возвращает, что не открылось никому, где ядро ошиблось и что открывалось дольше всего. */
 async function readEverything({ core, databaseUrl, town, contractFile }) {
   const { staff } = town;
-  const who = { админ: town.admin, диспетчер: town.dispatcher.token, начальник: staff.chief.token, директор: staff.director.token, работник: staff.worker.token, кадры: staff.hr.token, агент: town.agentKey };
+  const who = { админ: town.admin, диспетчер: town.dispatcher.token, начальник: staff.chief.token, директор: staff.director.token, работник: staff.worker.token, кадры: staff.hr.token, агент: town.agentKey, бот: town.botKey };
   const contract = JSON.parse(readFileSync(contractFile, 'utf8'));
   const ids = samples(databaseUrl, town);
   const seen = [];
