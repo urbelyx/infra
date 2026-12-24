@@ -49,7 +49,8 @@ export function massScenes({ book, people, staff, town, call, size, restart }) {
       const o = await call(s.dispatcher.token, 'POST', '/outages', { resource: 'cold_water', kind: 'emergency', reason: 'Порыв на вводе', source: { kind: 'dispatcher' },
         actualStartAt: new Date(Date.now() - 3_600_000).toISOString(), plannedEndAt: new Date(Date.now() + 3 * 3_600_000).toISOString(), places: houseIds.map((houseId) => ({ houseId })) });
       await call(s.dispatcher.token, 'POST', `/outages/${o.id}/confirm`, {});
-      const items = Array.from({ length: size.outage }, (_, i) => staff.phoneCall(i % 2 ? 'Степная 6' : 'Степная 7', 'ВОДА', `нет холодной воды, звонок ${i}`));
+      // Списком подтверждаются только звонки, где понятны все слова: с чужим словом ядро просит решить отдельно.
+      const items = Array.from({ length: size.outage }, (_, i) => staff.phoneCall(i % 2 ? 'Степная 6' : 'Степная 7', 'ВОДА', `нет холодной воды, заявка ${i}`));
       const [told, r, own] = await Promise.all([
         many(size.outage, async (i) => {
           const p = people.resident(`Отключение ${i}`);

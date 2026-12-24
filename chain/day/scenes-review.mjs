@@ -53,6 +53,22 @@ export function reviewScenes({ book, people, staff, town, call }) {
       check('авария действует', Boolean(await alarmOf(t.id)));
       return `№${t.number} под сигналом`;
     }),
+    scene('две опасности, устранили одну', 'вторая держит аварию, пока не устранят и её', async (check) => {
+      const t = await calledIn(staff.phoneCall('Садовая 6', 'ТЕЧЬ', 'прорвало трубу, хлещет кипяток, пахнет газом'), 'звонок, две опасности');
+      const both = await alarm(t.id);
+      const kinds = (a) => (a?.dangers ?? []).map((x) => x.kind).toSorted();
+      check('на карточке обе', kinds(both), ['burst', 'gas']);
+      check('не выбрав опасность, не закончить', await staff.refusal(staff.endDanger(s.chief, both)), 'choose_dangers');
+      await staff.endDanger(s.chief, both, ['gas']);
+      await sleep(SWEEP_MS);
+      const left = await alarmOf(t.id);
+      check('осталась вторая', kinds(left), ['burst']);
+      check('отменить заявку нельзя', await staff.refusal(staff.act(s.dispatcher, t.id, 'cancel', { reason: 'Дубль' })), 'emergency_active');
+      await staff.endDanger(s.chief, left, ['burst']);
+      await sleep(SWEEP_MS);
+      check('после второй авария закончена', await alarmOf(t.id), null);
+      return `№${t.number}: сняты по одной`;
+    }),
     scene('две последние заявки аварии отменяют одновременно', 'одна отменена, вторая осталась', async (check) => {
       const all = [];
       for (let i = 0; i < 3; i++) all.push((await calledIn(staff.phoneCall('Садовая 3', 'ТЕЧЬ', `пахнет газом, отмена ${i}`), `звонок, отмена ${i}`)).id);
@@ -67,7 +83,7 @@ export function reviewScenes({ book, people, staff, town, call }) {
       check('ответы', codes.toSorted(), [200, 409]);
       const open = (await Promise.all(ids.map((id) => staff.get(id)))).filter((t) => t.status !== 'cancelled');
       check('открытых заявок', open.length, 1);
-      check('авария действует', Boolean(await alarmOf(open[0]?.id ?? spare)));
+      await alarm(open[0]?.id ?? spare, 'авария у оставшейся заявки');
       return 'вторая отмена отклонена';
     }),
     scene('запись СТЭК прочитана снова, потом в неё дописали газ', 'повтор ничего не меняет, правка поднимает аварию один раз', async (check) => {
