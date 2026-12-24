@@ -42,7 +42,7 @@ async function all() {
   keepCore();
   await up(`${core}/health`);
   const worlds = [];
-  for (const [i, [mode, restart]] of [['polling', false], ['polling', true], ['webhook', true]].entries()) {
+  for (const [i, [mode, restart]] of [['polling', false], ['polling', true], ['webhook', false], ['webhook', true]].entries()) {
     const w = await startWorld({ mode, i, name: `База лежит ${i}`, prefix: `db${i}`, port: PORT + 100 + 10 * i, core, call });
     worlds.push(Object.assign(w, { restart, имя: `${mode}, бота ${restart ? '' : 'не '}перезапускали` }));
   }

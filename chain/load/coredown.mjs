@@ -1,5 +1,5 @@
 // Ядро лежит DOWN_SEC секунд. Что в это время видит житель и через сколько после подъёма его слова доходят до ядра: опрос и webhook рядом,
-// одного бота посреди отказа внезапно перезапускают.
+// половину ботов посреди отказа внезапно перезапускают.
 // Запуск — run-coredown.sh.
 import { setTimeout as sleep } from 'node:timers/promises';
 import { main, startCore, step, stop, up } from '../programs.mjs';
@@ -18,7 +18,7 @@ async function all() {
   const program = startCore(PORT);
   await up(`${core}/health`);
   const worlds = [];
-  for (const [i, [mode, restart]] of [['polling', false], ['polling', true], ['webhook', true]].entries()) {
+  for (const [i, [mode, restart]] of [['polling', false], ['polling', true], ['webhook', false], ['webhook', true]].entries()) {
     const w = await startWorld({ mode, i, name: `Ядро лежит ${i}`, prefix: `down${i}`, port: PORT + 10 * (i + 1), core, call });
     worlds.push(Object.assign(w, { restart, имя: `${mode}, бота ${restart ? '' : 'не '}перезапускали` }));
   }
