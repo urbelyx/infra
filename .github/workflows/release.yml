@@ -39,6 +39,7 @@ jobs:
           - { name: рабочий день поверх истории, only: day-webhook, key: day-webhook }
           - { name: перезапуски посреди наплыва, only: 'restart,restart-webhook', key: restart }
           - { name: MAX недоступен, only: outage, key: outage }
+          - { name: 'ядро лежит, база не отвечает', only: 'core-down,db-refuse,db-silent', key: down }
           - { name: бот не слышит жителей, only: silence, key: silence }
           - { name: 'звонки СТЭК, опасность посреди наплыва', only: 'stek,danger', key: signals }
     services:

@@ -56,10 +56,10 @@ export async function residentB(call, s, max, { gateway }) {
   const card = await max.waitFor(/Проверьте заявку/);
   if (gateway) {
     gateway.loseReply(/"button":"send"/);
-    max.faults.push({ pattern: /Заявка №\d+ принята/, kind: 'reject' });
+    max.faults.push({ pattern: /Заявка №\d+ зарегистрирована/, kind: 'reject' });
   }
   max.press(card, 'Отправить');
-  const number = Number((await max.waitFor(/Заявка №\d+ принята/)).text.match(/№(\d+)/)[1]);
+  const number = Number((await max.waitFor(/Заявка №\d+ зарегистрирована/)).text.match(/№(\d+)/)[1]);
   await drained(max);
   if (gateway) assert.equal(gateway.lost, 1, 'ответ ядра терялся');
   const before = max.sent.length;
@@ -146,7 +146,7 @@ export async function totals(call, s, max, a, b) {
   assert.deepEqual([count('created'), count('return'), count('complete'), count('confirm'), count('resolve')], [2, 1, 2, 1, 1], 'журнал');
 
   const once = (re) => assert.equal(max.sent.filter((m) => re.test(m.text)).length, 1, `жителю один раз: ${re}`);
-  once(/Заявка №\d+ принята/);
+  once(/Заявка №\d+ зарегистрирована/);
   once(/закрыта без выезда/);
   max.press(max.sent.at(-1), 'Мои заявки');
   const mine = (await max.waitFor(/Ваши последние заявки/)).text;

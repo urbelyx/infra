@@ -52,7 +52,10 @@ async function all() {
   cable[HOW]();
   const from = Date.now();
   step(`база отказала (${HOW})`);
-  for (const w of worlds) for (let n = 0; n < PEOPLE; n++) setTimeout(() => w.write(n), 3000 + n * 1500);
+  for (const w of worlds) {
+    for (let n = 0; n < PEOPLE; n++) setTimeout(() => w.write(n), 3000 + n * 1500);
+    setTimeout(() => w.press(51), 10_000);
+  }
   await sleep(3000);
   step(`/health: ${await health()}`);
   await sleep(Math.max(0, DOWN * 500 - (Date.now() - from)));
@@ -63,6 +66,6 @@ async function all() {
   step(`база вернулась, ядро за это время падало само ${falls} раз`);
   for (const until = back + WAIT * 1000; Date.now() < until && !worlds.every((w) => w.settled());) await sleep(1000);
   await sleep(10_000); // лишние повторы тоже должны успеть прийти
-  judge(worlds.map((w) => ({ имя: w.имя, ...verdict(w, from, back) })));
+  judge(worlds.map((w) => ({ имя: w.имя, ...verdict(w, from, back, { told: !w.restart || DOWN >= 120 }) })));
 }
 await main(all, () => { on = false; cable.stop(); });

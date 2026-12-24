@@ -9,7 +9,9 @@ const RETRY_FIRST_MS = 60_000;
 const RETRY_GROWTH = 2.5;
 const RETRIES = 10;
 const ACCEPT_MS = 30_000;
+/** По справке MAX: сколько событий отдаётся за раз, если бот не сказал, и сколько можно попросить. */
 const PAGE = 100;
+const PAGE_MAX = 1000;
 
 const readBody = async (req) => {
   const parts = [];
@@ -100,7 +102,7 @@ export function startCrowdMax({ port, host = '127.0.0.1', token, latencyMs = 0, 
       // Справка MAX: при подписке на вебхук опрос не работает.
       while ((events.length <= from || hooks.size > 0) && Date.now() < until && !stopped) await sleep(20);
       if (hooks.size > 0) return json({ updates: [], marker: from });
-      const page = events.slice(from, from + Math.min(PAGE, Number(url.searchParams.get('limit') ?? PAGE)));
+      const page = events.slice(from, from + Math.min(PAGE_MAX, Number(url.searchParams.get('limit') ?? PAGE)));
       for (const e of page) e.attempts++;
       return json({ updates: page.filter((e) => !e.hidden).map((e) => e.update), marker: from + page.length });
     }

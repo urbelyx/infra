@@ -55,7 +55,7 @@ export function reconcile({ book, tasks, routes, sent, cast, services }) {
   const strangers = [...new Set(sent.filter((m) => !cast.has(m.chat)).map((m) => m.chat))];
   const news = new Map();
   for (const m of sent) {
-    const kind = /№(\d+).*(принята|взята в работу|выполнена|отменена|закрыта без выезда)/.exec(m.text);
+    const kind = /№(\d+).*(зарегистрирована|взята в работу|выполнена|отменена|закрыта без выезда)/.exec(m.text);
     if (kind) news.set(`${m.chat} №${kind[1]} ${kind[2]}`, (news.get(`${m.chat} №${kind[1]} ${kind[2]}`) ?? 0) + 1);
   }
   const repeated = [...news].filter(([, n]) => n > 1).map(([k, n]) => `${k}: ${n} раза`);

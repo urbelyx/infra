@@ -4,7 +4,7 @@ export const WAYS = {
   duplicate: (d) => { d.tasks.push({ ...d.tasks[0], id: 'дубль', number: 999_999 }); },
   route: (d) => { const e = d.book.expected.find((x) => x.first); d.routes.set(e.id, { serviceId: 'чужая служба' }); },
   stranger: (d) => { d.sent.push({ chat: 1, text: 'Сообщение настоящему человеку' }); },
-  repeat: (d) => { d.sent.push(d.sent.find((m) => /Заявка №\d+ принята/.test(m.text))); },
+  repeat: (d) => { d.sent.push(d.sent.find((m) => /Заявка №\d+ зарегистрирована/.test(m.text))); },
 };
 const SEEN = { lost: 'lost', duplicate: 'extra', route: 'wrongRoute', stranger: 'strangers', repeat: 'repeated' };
 

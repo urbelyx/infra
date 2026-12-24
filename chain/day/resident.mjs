@@ -56,7 +56,7 @@ export function startCast({ max, token, photos }) {
         const asked = [];
         const own = [...answers];
         for (let step = 0; step < 12; step++) {
-          const m = await me.hear(/телефон для связи|Есть ли опасность|Проверьте заявку|Заявка №\d+ принята|под №\d+, но мастера|Обращение №\d+ сохранил|Записал в заявку №\d+|\?|Напишите|Опишите|Выберите/, sec);
+          const m = await me.hear(/телефон для связи|Есть ли опасность|Проверьте заявку|Заявка №\d+ зарегистрирована|под №\d+, но мастера|Обращение №\d+ сохранил|Записал в заявку №\d+|\?|Напишите|Опишите|Выберите/, sec);
           asked.push(m.text.split('\n').at(-1));
           const done = /(?:Заявка|Обращение|записал под|Записал в заявку) №(\d+)/.exec(m.text);
           if (done) return { number: Number(done[1]), asked, last: m };

@@ -2,7 +2,7 @@
 // Нарочная порча замеров: звука нет, памятки нет, сообщение пропало, пришло дважды. Подсчёт обязан это показать.
 // Идёт перед выпуском первым: если измеритель не видит пропажи, остальным числам верить нельзя.
 import assert from 'node:assert/strict';
-import { between, compareIds, DANGERS, delays, isMemo, soundsFor, spread, troubles } from './measure.mjs';
+import { between, compareIds, DANGERS, delays, isMemo, isOutageMemo, isSaved, soundsFor, spread, troubles } from './measure.mjs';
 
 const GAS = 'Если пахнет газом: не включайте свет, выйдите из помещения и позвоните 104 или 112. Не ждите ответа бота.';
 const CASES = {
@@ -36,9 +36,15 @@ const CASES = {
     assert.deepEqual(troubles(compareIds(['a', 'b'], ['a', 'c'])), ['не дошли: 1 (b)', 'никто не отправлял: 1 (c)']),
   'всё дошло': () => assert.deepEqual(troubles(compareIds(['a', 'b'], ['b', 'a'])), []),
   'первое сообщение бота не считается памяткой, если это не она': () => {
-    for (const text of ['Принято', 'Поняла вас. Уточните, где это?', 'Заявка №112 принята.', 'Заявка №50112 принята. Не ждите ответа бота.', 'Программа сейчас не отвечает']) assert.equal(isMemo(text), false, text);
+    for (const text of ['Принято', 'Поняла вас. Уточните, где это?', 'Заявка №112 зарегистрирована.', 'Заявка №50112 зарегистрирована. Не ждите ответа бота.', 'Программа сейчас не отвечает']) assert.equal(isMemo(text), false, text);
     assert.equal(isMemo(GAS, DANGERS[0]), true);
   },
+  'памятка об отказе ядра и памятка об опасности не путаются': () => {
+    const outage = 'Программа сейчас не отвечает, ваше сообщение пока никто не прочитал.\nЕсли пахнет газом, не ждите: 112, газ 104.';
+    assert.deepEqual([isOutageMemo(outage), isMemo(outage), isOutageMemo(GAS), isOutageMemo('Программа сейчас не отвечает')], [true, false, false, false]);
+  },
+  'ложное «Принято» на кнопку заметно, честный ответ — нет': () =>
+    assert.deepEqual(['Принято', 'Получено', 'Пока не сохранено, повторим сами', null].map(isSaved), [true, true, false, false]),
   'памятка о другой опасности не засчитана': () => assert.equal(isMemo(GAS, DANGERS[4]), false),
 };
 

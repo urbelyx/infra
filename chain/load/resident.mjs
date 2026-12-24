@@ -10,7 +10,7 @@ const phoneOf = (i) => `+7900${String(1_000_000 + i)}`;
 const DIALOGUE = [
   { on: /телефон/i, act: 'contact' },
   { on: /Проверьте заявку/, act: 'send' },
-  { on: /Заявка №(\d+) принята/, act: 'done' },
+  { on: /Заявка №(\d+) зарегистрирована/, act: 'done' },
 ];
 
 /**

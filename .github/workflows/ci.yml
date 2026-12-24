@@ -60,6 +60,9 @@ jobs:
       - name: Копии, учебное и настоящее восстановление, срок хранения
         working-directory: deploy
         run: test/backup.sh
+      - name: Возврат на прежнюю версию ядра не теряет неразобранные сообщения
+        working-directory: deploy
+        run: test/queue-back.sh
       - name: Ветка панели
         id: webref
         env:

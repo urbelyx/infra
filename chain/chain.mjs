@@ -34,7 +34,7 @@ async function submit(max) {
   const card = await max.waitFor(/Проверьте заявку/);
   assert.match(card.text, /Выдуманная, 15, кв\. 7/);
   max.press(card, 'Отправить');
-  return Number((await max.waitFor(/Заявка №\d+ принята/)).text.match(/№(\d+)/)[1]);
+  return Number((await max.waitFor(/Заявка №\d+ зарегистрирована/)).text.match(/№(\d+)/)[1]);
 }
 
 async function chain(max) {
@@ -46,7 +46,7 @@ async function chain(max) {
   await startBot({ max, maxPort: PORT.max, maxToken: 'chain-token', core, coreKey: s.botKey });
 
   const number = await submit(max);
-  step(`житель: заявка №${number} принята`);
+  step(`житель: заявка №${number} зарегистрирована`);
   const { chromium } = createRequire(`${SRC}/web/package.json`)('@playwright/test');
   const p = await panel({ chromium, web, shots });
   try {

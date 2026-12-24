@@ -174,7 +174,7 @@ async function complaint(s) {
   max.contact('+79000000033');
   const card = await max.waitFor(/Проверьте заявку/);
   max.press(card, 'Отправить');
-  const number = Number((await max.waitFor(/Заявка №\d+ принята/)).text.match(/№(\d+)/)[1]);
+  const number = Number((await max.waitFor(/Заявка №\d+ зарегистрирована/)).text.match(/№(\d+)/)[1]);
   const t = (await call(s.dispatcher.token, 'GET', `/tasks?q=${encodeURIComponent(`№${number}`)}`)).items[0];
   check('60: жалоба рядом с вопросом о перерасчёте стала заявкой с полным текстом', /батареи холодные/i.test(t.description) && /перерасч/i.test(t.description), t.description);
   max.say('нет света, когда включат? Выдуманная 15 кв 8');
