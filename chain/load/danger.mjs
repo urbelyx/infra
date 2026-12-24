@@ -19,9 +19,14 @@ const N = num('LOAD_N', 1000);
 const MODE = process.env.LOAD_MODE ?? 'webhook';
 const PORT = num('LOAD_PORT', 4900);
 const HISTORY = num('DAY_HISTORY', 50_000);
-/** Сколько сообщений об опасности и через сколько секунд одно за другим: первое — когда наплыв уже начался. */
+/** Сколько сообщений об опасности и через сколько секунд одно за другим, в среднем: первое — когда наплыв уже начался. */
 const DANGERS = num('DANGER_N', 24);
 const EVERY_SEC = 5;
+/**
+ * Ядро смотрит сигналы раз в 5 секунд, панель раз в 10. Ровный шаг попадал бы всегда в одно и то же место этих часов и показал бы не худшее,
+ * а случайно удобное. Поэтому сообщения сдвинуты, каждый раз на другую часть шага, но одинаково от прогона к прогону.
+ */
+const saidAfter = (i) => (i + ((i * 0.618) % 1)) * EVERY_SEC * 1000;
 /** Дольше этого, в секундах, ждать нельзя: памятка у жителя, ядро отдало диспетчеру аварийный сигнал, его строка на экране (панель обновляется раз в 10 секунд). */
 const LIMIT = { памятка: num('DANGER_MEMO_SEC', 15), сигнал: num('DANGER_SIGNAL_SEC', 15), экран: num('DANGER_SCREEN_SEC', 25) };
 const GIVE_UP_SEC = num('LOAD_LIMIT_SEC', 400);
@@ -97,13 +102,13 @@ async function danger() {
   const panels = openPanels([town.dispatcher.token, town.staff.chief.token, town.staff.director.token, town.staff.chief2.token]);
   const signals = watchSignals(town.dispatcher.token);
 
-  step(`${N} жителей пишут одновременно, способ: ${MODE}; ${DANGERS} сообщений об опасности, каждые ${EVERY_SEC} с`);
+  step(`${N} жителей пишут одновременно, способ: ${MODE}; ${DANGERS} сообщений об опасности, примерно каждые ${EVERY_SEC} с, вразнобой с часами ядра и панели`);
   const from = Date.now();
   const street = (i) => (i % 2 ? 'Северная' : 'Южная');
   const crowd = Array.from({ length: N }, (_, i) => startResident(max, TOKEN, i, `Холодная батарея, ${street(i)} ${(Math.floor(i / 2) % 50) + 1} кв ${i + 1}`));
   const people = [];
   for (let i = 1; i <= DANGERS; i++) {
-    await sleep(Math.max(0, from + i * EVERY_SEC * 1000 - Date.now()));
+    await sleep(Math.max(0, from + saidAfter(i) - Date.now()));
     const p = resident(`Опасность-${i}`);
     const kind = KINDS[i % KINDS.length];
     const words = kind.say;
@@ -124,7 +129,6 @@ async function danger() {
   await signals.stop();
   const own = taskNumbers();
   const heard = new Map(rows(databaseUrl, `select event_id as id, extract(epoch from received_at) * 1000 as at from channel.events where org_id = '${town.orgId}'`).map((e) => [e.id, Number(e.at)]));
-  const born = new Map(rows(databaseUrl, `select t.number, extract(epoch from min(s.opened_at)) * 1000 as at from core.signals s join core.tasks t on t.id = s.task_id where s.org_id = '${town.orgId}' and s.kind = 'emergency' group by 1`).map((x) => [x.number, Number(x.at)]));
   const tenth = (ms) => (ms === null ? null : Math.round(ms / 100) / 10);
   const list = people.map((me) => {
     const after = (at) => tenth(between(me.saidAt, at));
@@ -132,7 +136,7 @@ async function danger() {
     const memos = me.p.inbox().filter((m) => isMemo(m.text, me.kind));
     const tasks = (own.get(me.p.chat) ?? []).map((t) => t.number);
     return {
-      дом: me.house, слова: me.words, вЯдре: after(heard.get(eventId(mine[0].update))), памятка: after(memos[0]?.at), создан: after(born.get(tasks[0])),
+      дом: me.house, слова: me.words, вЯдре: after(heard.get(eventId(mine[0].update))), памятка: after(memos[0]?.at),
       сигнал: after(signals.seen.get(tasks[0])), экран: after(shown[tasks[0]]), номер: after(me.p.inbox().find((m) => new RegExp(`№${tasks[0]}(?!\\d)`).test(m.text))?.at), конец: after(me.endedAt), заявок: tasks.length,
       // Повторил слова об опасности — получит памятку ещё раз; чаще, чем писал, — это уже лишние.
       памятокЛишних: Math.max(0, memos.length - mine.filter((e) => e.update.message?.body?.text?.includes(me.words)).length), ...(me.trouble ? { ошибка: me.trouble } : {}),
@@ -143,7 +147,7 @@ async function danger() {
   const got = crowd.filter((r) => r.number !== null).length;
   const report = {
     способ: MODE, жителей: N, историяЗаявок: HISTORY, опасностей: DANGERS, секунд: Math.round((Date.now() - from) / 1000),
-    доЯдра: of('вЯдре'), памяткаЖителю: of('памятка'), сигналСоздан: of('создан'), сигналОтданДиспетчеру: of('сигнал'), сигналНаЭкране: of('экран'), номерЗаявки: of('номер'), разговорОкончен: of('конец'),
+    доЯдра: of('вЯдре'), памяткаЖителю: of('памятка'), сигналОтданДиспетчеру: of('сигнал'), сигналНаЭкране: of('экран'), номерЗаявки: of('номер'), разговорОкончен: of('конец'),
     наплывПолучилНомер: got, событий: events, спискиВПанелях: await panels(), ответыЯдра: meter.report(),
   };
   process.stdout.write(`${JSON.stringify(report, null, 1)}\n`);

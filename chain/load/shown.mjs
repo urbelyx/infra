@@ -95,6 +95,7 @@ async function shown() {
   const { rows } = await db.query(`select substring(t.address->>'text' from '${STREET}, (\\d+)') as house, extract(epoch from s.opened_at)::float8 * 1000 as at
     from core.signals s join core.tasks t on t.id = s.task_id where s.kind = 'emergency' order by s.opened_at`);
   await db.end();
+  // Время сигнала в базе — начало обхода, который его завёл: сам сигнал виден чуть позже, и задержка панели выходит не меньше настоящей.
   const inCore = new Map();
   for (const r of rows) if (!inCore.has(r.house)) inCore.set(r.house, r.at);
 
@@ -109,13 +110,13 @@ async function shown() {
   const list_ = made.map(({ house, at }) => {
     const born = inCore.get(house) ?? null;
     return {
-      дом: house, заявка_сигнал: between(at, born), строка: between(born, here.seen[house]), число: between(born, badgeAt(house)),
+      дом: house, отЗаявки: between(at, here.seen[house]), строка: between(born, here.seen[house]), число: between(born, badgeAt(house)),
       звук: between(born, soundThere.get(house).звук), звукНаЭкранеСигналов: between(born, soundHere.get(house).звук), одинЗвукНа: soundThere.get(house).вместе,
     };
   });
   const of = (k) => delays(list_.map((r) => r[k]));
   const report = {
-    сигналов: N, отЗаявкиДоСигнала: of('заявка_сигнал'), отСигналаДоСтрокиВСписке: of('строка'), отСигналаДоЧислаВМеню: of('число'),
+    сигналов: N, отЗаявкиДоСтроки: of('отЗаявки'), отСигналаДоСтрокиВСписке: of('строка'), отСигналаДоЧислаВМеню: of('число'),
     отСигналаДоЗапускаЗвука: of('звук'), тоЖеНаЭкранеСигналов: of('звукНаЭкранеСигналов'), сигналовСОбщимЗвуком: list_.filter((r) => r.одинЗвукНа > 1).length,
   };
   process.stdout.write(`${JSON.stringify(report, null, 1)}\n`);
