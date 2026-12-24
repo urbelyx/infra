@@ -22,10 +22,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  release:
-    name: Цепочка, смена, рабочий день, нагрузка
+  # Части идут одновременно, каждая на своей машине и своей базе; ниже отчёты складываются в один.
+  part:
+    name: "Часть: ${{ matrix.name }}"
     runs-on: ubuntu-latest
-    timeout-minutes: 80
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: сценарии ревью и нагрузка, only: 'review-core,review-panel,load', key: core }
+          - { name: приложение, only: review-app, key: app }
+          - { name: 'цепочка, смена, правила вместе', only: 'chain,shift,joint', key: chain }
+          - { name: рабочий день опросом, only: day, key: day }
+          - { name: рабочий день поверх истории, only: day-webhook, key: day-webhook }
     services:
       postgres:
         image: postgres:16-alpine
@@ -38,6 +48,7 @@ jobs:
       DATABASE_URL: postgres://postgres:ci-only@localhost:5432/postgres
       CHAIN_SRC: ${{ github.workspace }}/src
       RELEASE_REPORT: ${{ github.workspace }}/report/report
+      RELEASE_ONLY: ${{ matrix.only }}
       REF_server: ${{ inputs.server || 'develop' }}
       REF_bot: ${{ inputs.bot || 'develop' }}
       REF_web: ${{ inputs.web || 'develop' }}
@@ -68,6 +79,31 @@ jobs:
           cd "$CHAIN_SRC/web" && npx playwright install --with-deps chromium
       - name: Проверить
         run: node infra/chain/release.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chast-${{ matrix.key }}
+          path: report
+
+  release:
+    name: Итог проверки перед выпуском
+    needs: part
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      RELEASE_REPORT: ${{ github.workspace }}/report/report
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: chast-*
+          path: chasti
+      - name: Сложить отчёты частей в один
+        run: node chain/release.mjs merge chasti
       - name: Отчёт в сводку
         if: always()
         run: cat "$RELEASE_REPORT.md" >> "$GITHUB_STEP_SUMMARY" || true
@@ -75,7 +111,9 @@ jobs:
         if: always()
         with:
           name: proverka-pered-vypuskom
-          path: report
+          path: |
+            report
+            chasti
 
   trial:
     name: Тестовый экземпляр одним файлом

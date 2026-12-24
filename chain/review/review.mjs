@@ -11,12 +11,12 @@ if (blind.length) throw new Error(`Сверка не замечает: ${blind.j
 
 const { scenarios, play } = await import(`./${part}.mjs`);
 const from = Date.now();
-const { code, tests } = await play();
+const { code, tests, why = [] } = await play();
 const wrong = judge(scenarios, tests);
 if (code !== 0 && !wrong.length) wrong.push(`тесты завершились с кодом ${code}`);
 process.stdout.write(`\nСценарии ревью, ${PARTS[part]}: ${scenarios.length}, тестов ${tests.length}, ${Math.round((Date.now() - from) / 1000)} с\n`);
 if (wrong.length) {
-  process.stdout.write(`${wrong.map((w) => `НЕТ: ${w}`).join('\n')}\nСценарии ревью НЕ подтверждены: ${wrong.length}\n`);
+  process.stdout.write(`${why.map((w) => `Причина: ${w}\n`).join('')}${wrong.map((w) => `НЕТ: ${w}`).join('\n')}\nСценарии ревью НЕ подтверждены: ${wrong.length}\n`);
   process.exit(1);
 }
 process.stdout.write('Все сценарии подтверждены\n');

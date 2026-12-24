@@ -79,6 +79,7 @@ jobs:
         working-directory: deploy
         run: |
           test/release-gate.sh
+          test/release-merge.sh
           WITHOUT_RELEASE_CHECK="проверка самой установки" bin/web-up.sh --build ../web-src
           curl -fs http://127.0.0.1:8090/ | grep -q '<div id="root">'
           curl -fsI http://127.0.0.1:8090/ | grep -qi '^content-security-policy:'

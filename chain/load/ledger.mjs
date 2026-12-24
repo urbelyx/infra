@@ -12,7 +12,8 @@ const quantile = (values, p) => {
   return a.length ? a[Math.floor((a.length - 1) * p)] : null;
 };
 const seconds = (ms) => (ms === null ? null : Math.round(ms / 100) / 10);
-export const spread = (values) => ({ median: seconds(quantile(values, 0.5)), p95: seconds(quantile(values, 0.95)), max: seconds(quantile(values, 1)) });
+const mean = (values) => { const a = values.filter((v) => v !== null); return a.length ? a.reduce((n, v) => n + v, 0) / a.length : null; };
+export const spread = (values) => ({ mean: seconds(mean(values)), median: seconds(quantile(values, 0.5)), p95: seconds(quantile(values, 0.95)), max: seconds(quantile(values, 1)) });
 const count = (list) => list.reduce((m, x) => ({ ...m, [x]: (m[x] ?? 0) + 1 }), {});
 
 /** Одинаковые подряд сообщения одному жителю: он прочитал то же самое дважды. */

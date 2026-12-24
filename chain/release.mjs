@@ -2,15 +2,17 @@
 // deploy/bin/update.sh, bot-up.sh и web-up.sh новую версию не ставят.
 //   DATABASE_URL=<суперпользователь проверочной базы> CHAIN_SRC=<папка с server, bot, web, android> node chain/release.mjs
 // Для каждой части создаётся своя пустая база и потом удаляется. RELEASE_REPORT=<путь без расширения> — куда писать отчёт.
+// Части можно пройти на разных машинах (RELEASE_ONLY=day,load), а потом сложить: node chain/release.mjs merge <папка с отчётами частей>.
 import { execFileSync, spawn } from 'node:child_process';
-import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const need = (k) => process.env[k] ?? (() => { throw new Error(`Не задано ${k}`); })();
-const SRC = need('CHAIN_SRC');
-const base = need('DATABASE_URL');
+const [mode, folder] = process.argv.slice(2);
+const SRC = mode === 'merge' ? '' : need('CHAIN_SRC');
+const base = mode === 'merge' ? '' : need('DATABASE_URL');
 const out = process.env.RELEASE_REPORT ?? '/tmp/urbelyx-release/report';
 const only = process.env.RELEASE_ONLY?.split(',');
 mkdirSync(dirname(out), { recursive: true });
@@ -23,7 +25,8 @@ const STEPS = [
   { code: 'shift', title: 'Контрольная смена: повторы, потерянные ответы, две организации', cmd: ['run.sh'], env: { CHAIN_ONLY: 'shift' } },
   { code: 'joint', title: 'Правила разных частей вместе', cmd: ['run-joint.sh'] },
   { code: 'day', title: 'Рабочий день целиком, MAX отдаёт события опросом', cmd: ['day/run-day.sh', 'polling'], report: 'DAY_REPORT' },
-  { code: 'day-webhook', title: 'Рабочий день целиком, MAX присылает события сам (webhook)', cmd: ['day/run-day.sh', 'webhook'], report: 'DAY_REPORT' },
+  // Второй день идёт поверх истории за два года: на пустой базе медленный экран не виден.
+  { code: 'day-webhook', title: 'Рабочий день поверх истории за два года, MAX присылает события сам (webhook), все экраны открываются быстро', cmd: ['day/run-day.sh', 'webhook'], report: 'DAY_REPORT', env: { DAY_HISTORY: '50000' } },
   { code: 'load', title: 'Нагрузка: 200 жителей одновременно', cmd: ['load/run-load.sh', '200', 'polling'] },
 ];
 
@@ -58,24 +61,40 @@ function play(step) {
   }));
 }
 
-const parts = Object.fromEntries(['server', 'bot', 'web', 'android'].map((r) => [r, versionOf(join(SRC, r))]));
-parts.infra = versionOf(join(here, '..'), true);
-for (const r of ['server', 'bot']) execFileSync('npm', ['run', '-s', 'build'], { cwd: join(SRC, r), stdio: 'inherit' });
-// Панель нужна цепочке и совместной проверке: собираем один раз из того же коммита.
-if (parts.web) execFileSync('npx', ['vite', 'build', '--logLevel', 'warn'], { cwd: join(SRC, 'web'), stdio: 'inherit' });
-
-const steps = [];
-for (const s of STEPS.filter((x) => !only || only.includes(x.code))) {
-  process.stdout.write(`— ${s.title}\n`);
-  const r = await play(s);
-  steps.push(r);
-  process.stdout.write(`${r.ok ? 'ок' : 'НЕ ПРОШЛО'} (${r.sec} с)${r.ok ? '' : `\n${readFileSync(r.log, 'utf8').split('\n').slice(-25).join('\n')}`}\n`);
+/** Собрать программы и пройти проверки одну за другой. */
+async function playAll() {
+  const parts = Object.fromEntries(['server', 'bot', 'web', 'android'].map((r) => [r, versionOf(join(SRC, r))]));
+  parts.infra = versionOf(join(here, '..'), true);
+  for (const r of ['server', 'bot']) execFileSync('npm', ['run', '-s', 'build'], { cwd: join(SRC, r), stdio: 'inherit' });
+  // Панель нужна цепочке и совместной проверке: собираем один раз из того же коммита.
+  if (parts.web) execFileSync('npx', ['vite', 'build', '--logLevel', 'warn'], { cwd: join(SRC, 'web'), stdio: 'inherit' });
+  const steps = [];
+  for (const s of STEPS.filter((x) => !only || only.includes(x.code))) {
+    process.stdout.write(`— ${s.title}\n`);
+    const r = await play(s);
+    steps.push(r);
+    process.stdout.write(`${r.ok ? 'ок' : 'НЕ ПРОШЛО'} (${r.sec} с)${r.ok ? '' : `\n${readFileSync(r.log, 'utf8').split('\n').slice(-25).join('\n')}`}\n`);
+  }
+  return { parts, steps, why: [] };
 }
-const passed = steps.length === STEPS.length && steps.every((s) => s.ok) && Object.values(parts).every((v) => v && !v.endsWith('-local'));
-const why = [...steps.filter((s) => !s.ok).map((s) => s.title), ...(steps.length < STEPS.length ? ['запущены не все проверки'] : []),
-  ...Object.entries(parts).filter(([, v]) => !v || v.endsWith('-local')).map(([r, v]) => (v ? `в ${r} есть незаписанные правки` : `нет папки ${r}`))];
-writeFileSync(`${out}.json`, `${JSON.stringify({ result: passed ? 'passed' : 'failed', at: new Date().toISOString(), parts, steps: steps.map(({ log, ...s }) => s) }, null, 1)}\n`);
-writeFileSync(`${out}.md`, `# Проверка перед выпуском: ${passed ? 'ПРОЙДЕНА' : 'НЕ ПРОЙДЕНА'}
+
+/** Отчёты частей, пройденных порознь, в один: коммиты обязаны совпадать, ни одна проверка не пропала и не взята дважды. */
+export function merge(reports) {
+  const parts = reports[0]?.parts ?? {};
+  const same = reports.every((r) => JSON.stringify(r.parts) === JSON.stringify(parts));
+  const all = reports.flatMap((r) => r.steps);
+  const steps = STEPS.flatMap((s) => all.filter((x) => x.code === s.code));
+  const twice = STEPS.filter((s) => all.filter((x) => x.code === s.code).length > 1).map((s) => s.title);
+  return { parts, steps, why: [...(same ? [] : ['части проверяли разные коммиты']), ...(twice.length ? [`пройдено дважды: ${twice.join(', ')}`] : [])] };
+}
+
+function finish({ parts, steps, why: before }) {
+  const missing = STEPS.filter((s) => !steps.some((x) => x.code === s.code)).map((s) => s.title);
+  const why = [...before, ...steps.filter((s) => !s.ok).map((s) => s.title), ...(missing.length ? [`не запускалось: ${missing.join('; ')}`] : []),
+    ...['server', 'bot', 'web', 'android', 'infra'].filter((r) => !parts[r] || parts[r].endsWith('-local')).map((r) => (parts[r] ? `в ${r} есть незаписанные правки` : `нет папки ${r}`))];
+  const passed = why.length === 0;
+  writeFileSync(`${out}.json`, `${JSON.stringify({ result: passed ? 'passed' : 'failed', at: new Date().toISOString(), parts, steps: steps.map(({ log, ...s }) => s) }, null, 1)}\n`);
+  writeFileSync(`${out}.md`, `# Проверка перед выпуском: ${passed ? 'ПРОЙДЕНА' : 'НЕ ПРОЙДЕНА'}
 ${why.length ? `\nПричины: ${why.join('; ')}.\n` : ''}
 | Часть | Коммит |
 |---|---|
@@ -87,5 +106,11 @@ ${steps.map((s) => `| ${s.ok ? 'да' : 'НЕТ'} | ${s.title} | ${s.sec} |`).jo
 
 Данные выдуманные, MAX и СТЭК поддельные. Не проверяет: живой MAX, живой СТЭК, уведомления на телефон, экраны приложения.
 `);
-process.stdout.write(`\n${passed ? 'Проверка перед выпуском пройдена' : `Проверка перед выпуском НЕ пройдена: ${why.join('; ')}`}\nОтчёт: ${out}.md\n`);
-process.exit(passed ? 0 : 1);
+  // Пройдена только часть списка: это не отчёт для выпуска, но сама часть может быть зелёной.
+  const partOk = only && steps.length === only.length && steps.every((s) => s.ok);
+  process.stdout.write(`\n${passed ? 'Проверка перед выпуском пройдена' : partOk ? 'Эта часть пройдена, для выпуска нужны все' : `Проверка перед выпуском НЕ пройдена: ${why.join('; ')}`}\nОтчёт: ${out}.md\n`);
+  process.exit(passed || partOk ? 0 : 1);
+}
+
+const reportsIn = (dir) => readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('report.json')).map((f) => JSON.parse(readFileSync(join(dir, f), 'utf8')));
+finish(mode === 'merge' ? merge(reportsIn(folder)) : await playAll());

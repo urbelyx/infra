@@ -4,10 +4,13 @@ import { writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { rows, spread } from '../load/ledger.mjs';
 import { startCrowdMax } from '../load/max-crowd.mjs';
+import { startMeter } from '../load/meter.mjs';
 import { main, need, run, startCore, step, up } from '../programs.mjs';
 import { api, seed } from '../seed.mjs';
 import { reconcile, startBook } from './book.mjs';
+import { fillHistory, NOT_HISTORY } from './history.mjs';
 import { startPhotoHost } from './photo-host.mjs';
+import { readScene } from './reads.mjs';
 import { reportText } from './report.mjs';
 import { startCast } from './resident.mjs';
 import { dangerScenes } from './scenes-danger.mjs';
@@ -15,6 +18,7 @@ import { massScenes } from './scenes-mass.mjs';
 import { residentScenes } from './scenes-residents.mjs';
 import { reviewScenes } from './scenes-review.mjs';
 import { staffScenes } from './scenes-staff.mjs';
+import { LIMIT_MS, stopwatch } from './speed.mjs';
 import { PICTURE, staffActions } from './staff.mjs';
 import { blindSpots } from './spoil.mjs';
 import { buildTown } from './town.mjs';
@@ -26,11 +30,13 @@ const size = { accident: num('DAY_ACCIDENT', 50), outage: num('DAY_OUTAGE', 50),
 const TOKEN = 'day-token';
 const SECRET = 'day_secret_'.repeat(4);
 const core = `http://127.0.0.1:${PORT}`;
-const call = api(core);
+const meter = startMeter({ port: PORT + 4, target: core });
+const speed = stopwatch(api(meter.url));
+const { call } = speed;
 const databaseUrl = need('DATABASE_URL');
-const closing = [];
+const closing = [() => meter.stop()];
 
-const tasksOf = (org) => rows(databaseUrl, `select id, number, title, description, service_id, status from core.tasks where org_id = '${org}'`);
+const tasksOf = (org) => rows(databaseUrl, `select id, number, title, description, service_id, status from core.tasks where org_id = '${org}' and ${NOT_HISTORY}`);
 
 /** Соседняя организация с теми же домами: прогон не должен её задеть. */
 const footprint = (org) => rows(databaseUrl, `select (select count(*)::int from core.tasks where org_id = '${org}') as tasks,
@@ -42,6 +48,8 @@ async function day() {
   const base = { call, serverDir: `${need('CHAIN_SRC')}/server`, databaseUrl: need('APP_DATABASE_URL') };
   const stamp = Date.now().toString(36);
   const town = await buildTown({ ...base, name: 'Прогон рабочего дня (проверка)', prefix: `day${stamp}` });
+  const history = num('DAY_HISTORY', 0);
+  if (history) step(`история предприятия: ${fillHistory({ databaseUrl, town, tasks: history })}`);
   const neighbour = await seed({ ...base, name: 'Соседняя организация (проверка)', prefix: `near${stamp}` });
   await call(neighbour.dispatcher.token, 'POST', '/tasks', { workTypeId: neighbour.wt.id, title: 'Чужая заявка', address: { text: 'ул. Мирная, 1' } });
   const before = footprint(neighbour.orgId);
@@ -52,13 +60,13 @@ async function day() {
   closing.push(() => max.stop(), () => photos.stop());
   run('bot', 'bot', 'node', ['dist/main.js'], {
     BOT_MODE: MODE, PORT: String(PORT + 2), MAX_WEBHOOK_SECRET: SECRET, MAX_BOT_TOKEN: TOKEN,
-    MAX_API_URL: `http://127.0.0.1:${PORT + 1}`, CORE_URL: core, CORE_KEY: town.botKey, ...photos.env,
+    MAX_API_URL: `http://127.0.0.1:${PORT + 1}`, CORE_URL: meter.url, CORE_KEY: town.botKey, ...photos.env,
   });
   if (webhook) await up(`http://127.0.0.1:${PORT + 2}/health`);
 
   const { cast, resident } = startCast({ max, token: TOKEN, photos });
   const book = startBook();
-  const staff = staffActions({ core, call, town });
+  const staff = staffActions({ core: meter.url, call, town });
   const restart = async (downSec) => {
     await sleep(3000);
     coreProcess.kill('SIGKILL');
@@ -76,9 +84,10 @@ async function day() {
   await mass.backlog();
   await mass.crash();
   // Поздние повторы и новости жителям: выданное, но не подтверждённое сообщение ядро выдаёт снова через 2 минуты.
-  await sleep(num('DAY_SETTLE_SEC', 130) * 1000);
+  // Тем временем обходим все экраны: на пустой базе медленный запрос не виден, поэтому только поверх истории.
+  await Promise.all([sleep(num('DAY_SETTLE_SEC', 130) * 1000), history && readScene(book, { core, databaseUrl, town, contractFile: `${need('CHAIN_SRC')}/server/contract/openapi.json` })]);
 
-  const routes = new Map(rows(databaseUrl, `select object_id as id, details from audit.journal where org_id = '${town.orgId}' and action = 'tasks.created'`).map((r) => [r.id, r.details]));
+  const routes = new Map(rows(databaseUrl, `select object_id as id, details from audit.journal where org_id = '${town.orgId}' and action = 'tasks.created' and created_at > now() - interval '2 days'`).map((r) => [r.id, r.details]));
   const services = new Map((await call(town.admin, 'GET', '/services')).items.map((x) => [x.id, x.title]));
   const tasks = tasksOf(town.orgId);
   const data = { book, tasks, routes, sent: max.sent, cast, services };
@@ -87,7 +96,7 @@ async function day() {
   const blind = blindSpots(reconcile, data);
   const after = footprint(neighbour.orgId);
   const outbox = rows(databaseUrl, `select count(*) filter (where sent_at is not null)::int as sent, count(*) filter (where failed_at is not null)::int as failed,
-    count(*) filter (where sent_at is null and failed_at is null)::int as waiting from channel.outbox where org_id = '${town.orgId}'`)[0];
+    count(*) filter (where sent_at is null and failed_at is null)::int as waiting from channel.outbox where org_id = '${town.orgId}' and created_at > now() - interval '2 days'`)[0];
   const replies = [...cast].map((chat) => {
     const first = max.events.find((e) => e.chat === chat);
     const m = max.sent.find((x) => x.chat === chat);
@@ -96,12 +105,14 @@ async function day() {
   const report = {
     способ: MODE, минут: Math.round((Date.now() - from) / 6000) / 10, жителей: cast.size, заявок: tasks.length, ожидалось: book.expected.length,
     сверка: found, сверкаНеЗаметила: blind, соседняяОрганизация: JSON.stringify(before) === JSON.stringify(after) ? 'не изменилась' : { before, after },
-    первыйОтветЖителю: spread(replies), очередьСообщений: outbox, фотоОтдано: photos.given, запросыБотаКMAX: max.calls, сценарии: book.scenes,
+    историяЗаявок: history, долгиеОтветы: speed.slowest(), ответыЯдра: meter.report(), первыйОтветЖителю: spread(replies), очередьСообщений: outbox, фотоОтдано: photos.given, запросыБотаКMAX: max.calls, сценарии: book.scenes,
   };
   const bad = [
     ...book.scenes.filter((x) => !x.ok).map((x) => x.name),
     ...['lost', 'extra', 'wrongRoute', 'strangers', 'repeated'].filter((k) => found[k].length).map((k) => `${k}: ${found[k].length}`),
     ...(blind.length ? [`сверка не замечает: ${blind.join(', ')}`] : []), ...(report.соседняяОрганизация === 'не изменилась' ? [] : ['задета соседняя организация']), ...(outbox.waiting ? [`не отправлено сообщений: ${outbox.waiting}`] : []),
+    ...(report.ответыЯдра.ошибокЯдра ? [`ошибок ядра: ${report.ответыЯдра.ошибокЯдра}`] : []),
+    ...report.долгиеОтветы.filter((x) => x.худший > LIMIT_MS).map((x) => `ядро отвечало дольше ${LIMIT_MS / 1000} с: ${x.запрос}`),
   ];
   report.итог = bad.length ? 'НЕ ПРОЙДЕН' : 'ПРОЙДЕН';
   if (process.env.DAY_REPORT) {

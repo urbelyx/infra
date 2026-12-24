@@ -6,6 +6,7 @@ import { main, need, run, startCore, step, up } from '../programs.mjs';
 import { api, seed } from '../seed.mjs';
 import { ledger, spread } from './ledger.mjs';
 import { startCrowdMax } from './max-crowd.mjs';
+import { startMeter } from './meter.mjs';
 import { startResident } from './resident.mjs';
 
 const num = (k, d) => Number(process.env[k] ?? d);
@@ -18,7 +19,8 @@ const PORT = num('LOAD_PORT', 4300);
 const TOKEN = 'load-token';
 const SECRET = 'load-secret-'.repeat(4).replaceAll('-', '_');
 const core = `http://127.0.0.1:${PORT}`;
-const call = api(core);
+const meter = startMeter({ port: PORT + 3, target: core });
+const call = api(meter.url);
 let max;
 
 async function houses(s) {
@@ -51,7 +53,7 @@ async function crowd() {
   max = startCrowdMax({ port: PORT + 1, token: TOKEN, latencyMs: num('LOAD_MAX_LATENCY_MS', 100), rps: num('LOAD_MAX_RPS', 30), webhook });
   run('bot', 'bot', 'node', ['dist/main.js'], {
     BOT_MODE: MODE, PORT: String(PORT + 2), MAX_WEBHOOK_SECRET: SECRET, MAX_BOT_TOKEN: TOKEN,
-    MAX_API_URL: `http://127.0.0.1:${PORT + 1}`, CORE_URL: core, CORE_KEY: s.botKey,
+    MAX_API_URL: `http://127.0.0.1:${PORT + 1}`, CORE_URL: meter.url, CORE_KEY: s.botKey,
   });
   if (webhook) await up(`http://127.0.0.1:${PORT + 2}/health`);
   const panel = watchPanel(s.dispatcher.token);
@@ -63,11 +65,15 @@ async function crowd() {
   // Поздние повторы: выданное, но не подтверждённое сообщение ядро выдаёт снова через 2 минуты.
   if (done) await sleep(num('LOAD_SETTLE_SEC', 130) * 1000);
   const out = ledger({ databaseUrl: need('DATABASE_URL'), orgId: s.orgId, max, residents });
-  const report = { способ: MODE, всеПолучилиНомер: done, секунд: took, панель: await panel(), ...out.summary };
+  const отказовБота = max.events.flatMap((e) => e.answers).filter((status) => status !== 200).length;
+  const report = { способ: MODE, всеПолучилиНомер: done, секунд: took, панель: await panel(), ...out.summary, ответыЯдра: meter.report(), отказовБота };
   process.stdout.write(`${JSON.stringify(report, null, 1)}\n`);
   if (process.env.LOAD_REPORT) writeFileSync(process.env.LOAD_REPORT, JSON.stringify({ report, fates: out.fates }, null, 1));
   const good = report.судьбы['заявка есть, номер у жителя'] ?? 0;
-  if (good !== N || report.заявок !== N || report.повторныеСообщенияЖителю > 0) throw new Error(`Чисто прошли ${good} из ${N}, заявок ${report.заявок}, повторных сообщений ${report.повторныеСообщенияЖителю}`);
+  const broken = report.ответыЯдра.ошибокЯдра + report.ответыЯдра.безОтвета;
+  if (good !== N || report.заявок !== N || report.повторныеСообщенияЖителю > 0 || broken > 0) {
+    throw new Error(`Чисто прошли ${good} из ${N}, заявок ${report.заявок}, повторных сообщений ${report.повторныеСообщенияЖителю}, ошибок ядра ${broken}`);
+  }
 }
 
-await main(crowd, () => max?.stop());
+await main(crowd, () => { max?.stop(); meter.stop(); });
