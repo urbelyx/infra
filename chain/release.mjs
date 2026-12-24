@@ -16,7 +16,9 @@ const only = process.env.RELEASE_ONLY?.split(',');
 mkdirSync(dirname(out), { recursive: true });
 
 const STEPS = [
-  { code: 'review', title: 'Сценарии трёх независимых ревью: постоянные тесты ядра', cmd: ['review/run-review.sh'] },
+  { code: 'review-core', title: 'Сценарии независимых ревью: ядро', cmd: ['review/run-review.sh', 'core'] },
+  { code: 'review-panel', title: 'Сценарии независимых ревью: панель', cmd: ['review/run-review.sh', 'panel'] },
+  { code: 'review-app', title: 'Сценарии независимых ревью: приложение', cmd: ['review/run-review.sh', 'app'] },
   { code: 'chain', title: 'Цепочка заявки: житель, диспетчер, начальник, работник (панель и приложение)', cmd: ['run.sh'], env: { CHAIN_ONLY: 'chain' } },
   { code: 'shift', title: 'Контрольная смена: повторы, потерянные ответы, две организации', cmd: ['run.sh'], env: { CHAIN_ONLY: 'shift' } },
   { code: 'joint', title: 'Правила разных частей вместе', cmd: ['run-joint.sh'] },
@@ -37,7 +39,7 @@ const sql = (text) => execFileSync('psql', [base, '-qXc', text], { stdio: ['igno
 const databaseOf = (name) => { const u = new URL(base); u.pathname = `/${name}`; return u.href; };
 
 function play(step) {
-  const name = `release_${step.code.replace('-', '_')}`;
+  const name = `release_${step.code.replaceAll('-', '_')}`;
   sql(`drop database if exists ${name} with (force)`);
   sql(`create database ${name}`);
   const log = `${out}-${step.code}.log`;

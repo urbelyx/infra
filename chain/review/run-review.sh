@@ -1,4 +1,5 @@
 #!/bin/sh
-# Постоянные тесты по трём ревью (scenarios.mjs). DATABASE_URL — пустая проверочная база, CHAIN_SRC — папка, где лежит server.
+# Постоянные тесты по сценариям независимых ревью: run-review.sh core|panel|app. CHAIN_SRC — папка, где лежат server, web, android.
+# Ядру нужна DATABASE_URL (пустая проверочная база), приложению — Android SDK (ANDROID_HOME) и Java 17.
 set -eu
-node "$(dirname "$0")/review.mjs"
+node "$(dirname "$0")/review.mjs" "${1:?укажите часть: core, panel или app}"

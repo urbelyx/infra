@@ -53,6 +53,8 @@ wait_health() {
 # Новую версию ставим только с зелёным отчётом проверки перед выпуском (chain/release.mjs) ровно об этом коммите.
 #   release_gate <server|bot|web> <образ>    RELEASE_REPORT=<report.json> — где отчёт.
 # Возврат на образ, который уже стоял, отчёта не требует. Крайний случай — WITHOUT_RELEASE_CHECK="<причина>": причина останется в журнале.
+# В отчёте обязаны быть все проверки списка (те же, что в chain/release.mjs): отчёт, сделанный до появления новой проверки, не годится.
+RELEASE_STEPS="review-core review-panel review-app chain shift joint day day-webhook load"
 release_gate() {
   part=$1; tag=${2##*:}; journal="$DEPLOY_DIR/release-journal.txt"
   now=$(env_get "$(echo "$part" | tr a-z A-Z)_IMAGE")
@@ -69,5 +71,8 @@ release_gate() {
   [ -f "$report" ] || { echo "Нет отчёта проверки перед выпуском. Запустите chain/release.mjs и укажите RELEASE_REPORT=<report.json>" >&2; return 1; }
   grep -q '"result": "passed"' "$report" || { echo "Проверка перед выпуском не пройдена: $report" >&2; return 1; }
   grep -q "\"$part\": \"$tag\"" "$report" || { echo "Отчёт $report о другом коммите $part, а ставится $tag" >&2; return 1; }
+  for step in $RELEASE_STEPS; do
+    grep -q "\"code\": \"$step\"" "$report" || { echo "В отчёте $report нет проверки $step: он сделан до её появления. Запустите chain/release.mjs заново" >&2; return 1; }
+  done
   note "проверено"
 }
