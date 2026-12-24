@@ -35,8 +35,8 @@ async function shift() {
   await up(`${core}/health`);
   const one = await organization('Проверка смены', 'shift');
   const two = await organization('Проверка второй организации', 'other');
-  startBot({ maxPort: PORT.max, maxToken: 'shift-token', core: `http://127.0.0.1:${PORT.gateway}`, coreKey: one.botKey });
-  startBot({ maxPort: PORT.max2, maxToken: 'shift-token-2', core, coreKey: two.botKey });
+  await startBot({ max, maxPort: PORT.max, maxToken: 'shift-token', core: `http://127.0.0.1:${PORT.gateway}`, coreKey: one.botKey });
+  await startBot({ max: max2, maxPort: PORT.max2, maxToken: 'shift-token-2', core, coreKey: two.botKey });
 
   const a = await planned(call, one, 'первой');
   step('СТЭК: звонок А и отключение приняты дважды, вторая доставка ничего не создала');

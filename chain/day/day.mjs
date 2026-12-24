@@ -5,7 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { rows, spread } from '../load/ledger.mjs';
 import { startCrowdMax } from '../load/max-crowd.mjs';
 import { startMeter } from '../load/meter.mjs';
-import { main, need, run, startCore, step, up } from '../programs.mjs';
+import { main, need, startBot, startCore, step, up } from '../programs.mjs';
 import { api, seed } from '../seed.mjs';
 import { reconcile, startBook } from './book.mjs';
 import { fillHistory, NOT_HISTORY } from './history.mjs';
@@ -55,14 +55,10 @@ async function day() {
   const before = footprint(neighbour.orgId);
 
   const photos = startPhotoHost({ port: PORT + 3, dir: need('PHOTOS_DIR'), pictures: { leak: PICTURE } });
-  const webhook = MODE === 'webhook' ? { url: `http://127.0.0.1:${PORT + 2}/webhook/max`, secret: SECRET } : null;
+  const webhook = MODE === 'webhook' ? { port: PORT + 2, url: `http://127.0.0.1:${PORT + 2}/webhook/max`, secret: SECRET } : null;
   const max = startCrowdMax({ port: PORT + 1, token: TOKEN, latencyMs: num('LOAD_MAX_LATENCY_MS', 100), rps: num('LOAD_MAX_RPS', 30), webhook });
   closing.push(() => max.stop(), () => photos.stop());
-  run('bot', 'bot', 'node', ['dist/main.js'], {
-    BOT_MODE: MODE, PORT: String(PORT + 2), MAX_WEBHOOK_SECRET: SECRET, MAX_BOT_TOKEN: TOKEN,
-    MAX_API_URL: `http://127.0.0.1:${PORT + 1}`, CORE_URL: meter.url, CORE_KEY: town.botKey, ...photos.env,
-  });
-  if (webhook) await up(`http://127.0.0.1:${PORT + 2}/health`);
+  await startBot({ max, maxPort: PORT + 1, maxToken: TOKEN, core: meter.url, coreKey: town.botKey, webhook, env: photos.env });
 
   const { cast, resident } = startCast({ max, token: TOKEN, photos });
   const book = startBook();

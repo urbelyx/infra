@@ -43,7 +43,7 @@ async function chain(max) {
   await call(s.admin, 'PUT', '/houses/services', { items: [{ houseId: s.house.id, serviceId: s.area.id }] });
   // Заявки не из бота: номер у жителя должен совпадать с номером у сотрудников, а не считаться отдельно.
   for (let i = 0; i < 3; i++) await call(s.dispatcher.token, 'POST', '/tasks', { workTypeId: s.wt.id, title: 'Течь', address: { text: `ул. Другая, ${i + 1}` } });
-  startBot({ maxPort: PORT.max, maxToken: 'chain-token', core, coreKey: s.botKey });
+  await startBot({ max, maxPort: PORT.max, maxToken: 'chain-token', core, coreKey: s.botKey });
 
   const number = await submit(max);
   step(`житель: заявка №${number} принята`);

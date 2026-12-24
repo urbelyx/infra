@@ -21,7 +21,9 @@ const houseItem = (street, number) => ({ externalId: `${street}-${number}`, addr
 /** Три обращения по одному дому за час — уже «возможная авария», поэтому у каждого сценария свои дома. */
 const STREETS = { Мирная: 12, Трудовая: 20, Степная: 8, Озёрная: 6, Луговая: 3, Садовая: 10, Лесная: 1, Дальняя: 2, Ничейная: 1 };
 
-export async function buildTown({ call, serverDir, databaseUrl, name, prefix }) {
+/** more — ещё улицы первого участка, до 50 домов на каждой: { Улица: домов }. */
+export async function buildTown({ call, serverDir, databaseUrl, name, prefix, more = {} }) {
+  const streets = { ...STREETS, ...more };
   const s = await seed({ call, serverDir, databaseUrl, name, prefix });
   const post = (path, body) => call(s.admin, 'POST', path, body);
   const area2 = await post('/services', { title: 'ЖЭУ-вторая', deliveryMode: 'via_master' });
@@ -78,20 +80,21 @@ export async function buildTown({ call, serverDir, databaseUrl, name, prefix }) 
   await call(s.admin, 'PUT', '/integration/topic-codes', { items: topics });
   await call(s.admin, 'PUT', '/integration/route-codes', { items: [{ connector: 'accounting', routedTo: 'АВАРИЙНАЯ', serviceId: emergency.id, priority: true }] });
 
-  const items = Object.entries(STREETS).flatMap(([street, k]) => Array.from({ length: k }, (_, i) => houseItem(street, i + 1)));
+  const items = Object.entries(streets).flatMap(([street, k]) => Array.from({ length: k }, (_, i) => houseItem(street, i + 1)));
   await call(s.agentKey, 'POST', '/integration/houses', { connector: 'accounting', readAt: new Date().toISOString(), items });
   const houses = {};
-  for (const street of Object.keys(STREETS)) {
+  for (const street of Object.keys(streets)) {
     for (const h of (await call(s.admin, 'GET', `/houses?q=${encodeURIComponent(street)}&limit=50`)).items) houses[h.addressText.replace('ул. ', '').replace(', ', ' ')] = h.id;
   }
-  const areaOf = { Мирная: s.area, Степная: area2, Луговая: area3, Лесная: area4, Озёрная: s.area, Садовая: s.area, Трудовая: s.area, Дальняя: s.area };
+  const areaOf = { Мирная: s.area, Степная: area2, Луговая: area3, Лесная: area4, Озёрная: s.area, Садовая: s.area, Трудовая: s.area, Дальняя: s.area, ...Object.fromEntries(Object.keys(more).map((x) => [x, s.area])) };
   await call(s.admin, 'PUT', '/houses/services', { items: Object.entries(houses).filter(([k]) => areaOf[k.split(' ')[0]]).map(([k, houseId]) => ({ houseId, serviceId: areaOf[k.split(' ')[0]].id })) });
 
   // Дом другой организации: решение диспетчера. Обычные заявки таких домов — диспетчеру (в действующей установке это пока выключено).
   const partner = await post('/partners', { title: 'УК «Соседи» (проверка)', kinds: ['management'], phone: '0-00-02' });
   await call(s.admin, 'PATCH', `/partners/${partner.id}`, { contactChecked: true });
   await call(s.dispatcher.token, 'POST', `/houses/${houses['Дальняя 1']}/owner`, { kind: 'partner', partnerId: partner.id, basis: 'Проверка' });
-  cli(serverDir, databaseUrl, 'houses-merge', 'scope', s.orgId, '--section', 'ул. Мирная', '--section', 'ул. Степная', '--section', 'ул. Луговая', '--section', 'ул. Лесная', '--section', 'ул. Садовая', '--section', 'ул. Озёрная', '--section', 'ул. Трудовая', '--section', 'ул. Выдуманная', '--section', 'ул. Ничейная', '--section', 'ул. Дальняя', '--foreign-to-dispatcher', 'on');
+  const sections = [...Object.keys(streets), 'Выдуманная'].flatMap((x) => ['--section', `ул. ${x}`]);
+  cli(serverDir, databaseUrl, 'houses-merge', 'scope', s.orgId, ...sections, '--foreign-to-dispatcher', 'on');
 
   for (const kind of ['outage_register', 'outage_confirm', 'outage_close']) {
     await call(staff.hr.token, 'POST', '/delegations', { personId: s.dispatcher.id, kind, serviceId: null, reason: 'Проверка' });

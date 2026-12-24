@@ -168,7 +168,7 @@ async function operationKey(s) {
 }
 
 async function complaint(s) {
-  startBot({ maxPort: PORT.max, maxToken: 'joint-token', core, coreKey: s.botKey });
+  await startBot({ max, maxPort: PORT.max, maxToken: 'joint-token', core, coreKey: s.botKey });
   max.say('Выдуманная 15 кв 7, батареи холодные, сделайте перерасчёт');
   await max.waitFor(/телефон/i);
   max.contact('+79000000033');

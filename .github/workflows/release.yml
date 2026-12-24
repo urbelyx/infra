@@ -1,6 +1,6 @@
 name: Проверка перед выпуском
 
-# Всё целиком на точных коммитах (chain/release.mjs). Отчёт отсюда нужен deploy/bin/update.sh, bot-up.sh и web-up.sh.
+# Всё целиком на точных коммитах (chain/release.mjs). Отчёт отсюда нужен deploy/bin/update.sh, bot-up.sh, agent-up.sh и web-up.sh.
 on:
   # В черновике — на коммитах из chain/release-refs.
   pull_request:
@@ -9,6 +9,7 @@ on:
     inputs:
       server: { description: 'Ветка или коммит server', default: develop }
       bot: { description: 'Ветка или коммит bot', default: develop }
+      agent: { description: 'Ветка или коммит agent', default: develop }
       web: { description: 'Ветка или коммит web', default: develop }
       android: { description: 'Ветка или коммит android', default: develop }
   schedule:
@@ -36,6 +37,10 @@ jobs:
           - { name: 'цепочка, смена, правила вместе', only: 'chain,shift,joint', key: chain }
           - { name: рабочий день опросом, only: day, key: day }
           - { name: рабочий день поверх истории, only: day-webhook, key: day-webhook }
+          - { name: перезапуски посреди наплыва, only: 'restart,restart-webhook', key: restart }
+          - { name: MAX недоступен, only: outage, key: outage }
+          - { name: бот не слышит жителей, only: silence, key: silence }
+          - { name: 'звонки СТЭК, опасность посреди наплыва', only: 'stek,danger', key: signals }
     services:
       postgres:
         image: postgres:16-alpine
@@ -51,6 +56,7 @@ jobs:
       RELEASE_ONLY: ${{ matrix.only }}
       REF_server: ${{ inputs.server || 'develop' }}
       REF_bot: ${{ inputs.bot || 'develop' }}
+      REF_agent: ${{ inputs.agent || 'develop' }}
       REF_web: ${{ inputs.web || 'develop' }}
       REF_android: ${{ inputs.android || 'develop' }}
     steps:
@@ -67,7 +73,7 @@ jobs:
       - name: Взять проверяемые коммиты
         run: |
           mkdir -p "$CHAIN_SRC"
-          for r in server bot web android; do
+          for r in server bot agent web android; do
             ref=$(printenv "REF_$r")
             if [ "$GITHUB_EVENT_NAME" = pull_request ]; then ref=$(sed -n "s/^$r=//p" infra/chain/release-refs); fi
             git init -q "$CHAIN_SRC/$r"
@@ -75,7 +81,7 @@ jobs:
             git -C "$CHAIN_SRC/$r" checkout -q FETCH_HEAD
             echo "$r: $ref $(git -C "$CHAIN_SRC/$r" rev-parse --short=12 HEAD)"
           done
-          for r in server bot web; do (cd "$CHAIN_SRC/$r" && npm ci); done
+          for r in server bot agent web; do (cd "$CHAIN_SRC/$r" && npm ci); done
           cd "$CHAIN_SRC/web" && npx playwright install --with-deps chromium
       - name: Проверить
         run: node infra/chain/release.mjs

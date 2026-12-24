@@ -19,6 +19,7 @@ export function startMax(port, token) {
   const faults = [];
   let read = 0;
   let taken = 0;
+  let polls = 0;
   let n = 0;
   const push = (u) => updates.push({ timestamp: Date.now(), ...u });
   const message = (body) => push({
@@ -31,12 +32,15 @@ export function startMax(port, token) {
     const json = (o, code = 200) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
     if (req.headers.authorization !== token) return json({ code: 'verify.token' }, 401);
     if (url.pathname === '/updates') {
-      const from = Number(url.searchParams.get('marker') ?? 0);
+      polls++;
+      // Справка MAX: без метки отдаётся только последнее обновление.
+      const from = Number(url.searchParams.get('marker') ?? Math.max(0, updates.length - 1));
       taken = Math.max(taken, from);
       const until = Date.now() + Math.min(5, Number(url.searchParams.get('timeout') ?? 0)) * 1000;
       while (updates.length <= from && Date.now() < until) await sleep(50);
       return json({ updates: updates.slice(from), marker: updates.length });
     }
+    if (url.pathname === '/subscriptions') return json({ subscriptions: [] });
     if (url.pathname === '/messages') {
       const body = await readBody(req);
       const i = faults.findIndex((f) => f.pattern.test(body.text));
@@ -67,6 +71,8 @@ export function startMax(port, token) {
     repeatAll: () => { const n = updates.length; updates.push(...updates.slice()); return n; },
     /** Сколько событий бот уже забрал и подтвердил (следующий запрос пришёл с этой отметкой). */
     get taken() { return taken; },
+    /** Сколько раз боты спросили обновления. */
+    get polls() { return polls; },
     get queued() { return updates.length; },
     say: (text) => message({ text }),
     contact(phone) {

@@ -24,6 +24,6 @@ psql "$DATABASE_URL" -qc "do \$\$ begin create role $role login password 'chain-
 export APP_DATABASE_URL=$(node -e "const u=new URL(process.env.DATABASE_URL);u.username='$role';u.password='chain-only-not-secret';console.log(u.href)")
 
 # Сетевой слой приложения — обычный Kotlin без Android SDK: собираем его как JVM-проект и запускаем живой тест.
-export CHAIN_APP="${CHAIN_APP:-gradle -q --console=plain --project-cache-dir '$work/gradle' -p '$here/app-jvm' test --tests '*CoreChainLiveTest' -PandroidDir='$CHAIN_SRC/android/android' --rerun-tasks}"
+export CHAIN_APP="${CHAIN_APP:-gradle -q --console=plain -I '$here/review/mirror.gradle' --project-cache-dir '$work/gradle' -p '$here/app-jvm' test --tests '*CoreChainLiveTest' -PandroidDir='$CHAIN_SRC/android/android' --rerun-tasks}"
 [ "$only" = shift ] || node "$here/chain.mjs"
 [ "$only" = chain ] || node "$here/shift.mjs"

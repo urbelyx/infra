@@ -1,6 +1,6 @@
 // Обязательная проверка перед выпуском: одна команда, один отчёт с точными коммитами. Без зелёного отчёта
-// deploy/bin/update.sh, bot-up.sh и web-up.sh новую версию не ставят.
-//   DATABASE_URL=<суперпользователь проверочной базы> CHAIN_SRC=<папка с server, bot, web, android> node chain/release.mjs
+// deploy/bin/update.sh, bot-up.sh, web-up.sh и agent-up.sh новую версию не ставят.
+//   DATABASE_URL=<суперпользователь проверочной базы> CHAIN_SRC=<папка с server, bot, agent, web, android> node chain/release.mjs
 // Для каждой части создаётся своя пустая база и потом удаляется. RELEASE_REPORT=<путь без расширения> — куда писать отчёт.
 // Части можно пройти на разных машинах (RELEASE_ONLY=day,load), а потом сложить: node chain/release.mjs merge <папка с отчётами частей>.
 import { execFileSync, spawn } from 'node:child_process';
@@ -17,6 +17,11 @@ const out = process.env.RELEASE_REPORT ?? '/tmp/urbelyx-release/report';
 const only = process.env.RELEASE_ONLY?.split(',');
 mkdirSync(dirname(out), { recursive: true });
 
+/** На какой секунде наплыва что останавливают: бот как при обновлении, бот при сбое, ядро при сбое. */
+const RESTARTS = '3:SIGTERM,12:SIGKILL,24:core:SIGKILL';
+/** Программы сборки: их точные коммиты попадают в отчёт. Первые три — на Node, собираются здесь. */
+const PARTS = ['server', 'bot', 'agent', 'web', 'android'];
+
 const STEPS = [
   { code: 'review-core', title: 'Сценарии независимых ревью: ядро', cmd: ['review/run-review.sh', 'core'] },
   { code: 'review-panel', title: 'Сценарии независимых ревью: панель', cmd: ['review/run-review.sh', 'panel'] },
@@ -28,6 +33,15 @@ const STEPS = [
   // Второй день идёт поверх истории за два года: на пустой базе медленный экран не виден.
   { code: 'day-webhook', title: 'Рабочий день поверх истории за два года, MAX присылает события сам (webhook), все экраны открываются быстро', cmd: ['day/run-day.sh', 'webhook'], report: 'DAY_REPORT', env: { DAY_HISTORY: '50000' } },
   { code: 'load', title: 'Нагрузка: 200 жителей одновременно', cmd: ['load/run-load.sh', '200', 'polling'] },
+  // Бота останавливают посреди наплыва мягко и внезапно, потом внезапно падает ядро. Ни одно сообщение жителя не должно пропасть.
+  { code: 'restart', title: 'Перезапуск бота и ядра посреди наплыва, MAX отдаёт события опросом', cmd: ['load/run-load.sh', '200', 'polling'], env: { LOAD_RESTARTS: RESTARTS } },
+  // Десять событий ядро не может записать до последнего перезапуска: MAX обязан принести их снова.
+  { code: 'restart-webhook', title: 'Перезапуск бота и ядра посреди наплыва, MAX присылает события сам (webhook), часть событий ядро записало не сразу', cmd: ['load/run-load.sh', '200', 'webhook'], env: { LOAD_RESTARTS: RESTARTS, LOAD_STUCK: '10' } },
+  // Так же выглядит и пропавший на три минуты интернет: ответы жителям должны дождаться, а не списаться.
+  { code: 'outage', title: 'MAX недоступен три минуты посреди наплыва', cmd: ['load/run-load.sh', '200', 'polling'], env: { LOAD_MAX_DOWN: '15:180' } },
+  { code: 'silence', title: 'Бот работает, а жителей не слышит: поправляется сам или об этом узнаёт диспетчер', cmd: ['silence/run-silence.sh'], report: 'SILENCE_REPORT' },
+  { code: 'stek', title: 'Звонки СТЭК перестали читаться, а агент на связи: диспетчер узнаёт, звонки не теряются', cmd: ['stek/run-stek.sh'] },
+  { code: 'danger', title: 'Опасность посреди наплыва поверх истории за два года: памятка жителю и сигнал диспетчеру вовремя', cmd: ['load/run-danger.sh', '200', 'webhook'], report: 'DANGER_REPORT' },
 ];
 
 const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' }).trim();
@@ -63,9 +77,9 @@ function play(step) {
 
 /** Собрать программы и пройти проверки одну за другой. */
 async function playAll() {
-  const parts = Object.fromEntries(['server', 'bot', 'web', 'android'].map((r) => [r, versionOf(join(SRC, r))]));
+  const parts = Object.fromEntries(PARTS.map((r) => [r, versionOf(join(SRC, r))]));
   parts.infra = versionOf(join(here, '..'), true);
-  for (const r of ['server', 'bot']) execFileSync('npm', ['run', '-s', 'build'], { cwd: join(SRC, r), stdio: 'inherit' });
+  for (const r of PARTS.slice(0, 3)) execFileSync('npm', ['run', '-s', 'build'], { cwd: join(SRC, r), stdio: 'inherit' });
   // Панель нужна цепочке и совместной проверке: собираем один раз из того же коммита.
   if (parts.web) execFileSync('npx', ['vite', 'build', '--logLevel', 'warn'], { cwd: join(SRC, 'web'), stdio: 'inherit' });
   const steps = [];
@@ -91,7 +105,7 @@ function merge(reports) {
 function finish({ parts, steps, why: before }) {
   const missing = STEPS.filter((s) => !steps.some((x) => x.code === s.code)).map((s) => s.title);
   const why = [...before, ...steps.filter((s) => !s.ok).map((s) => s.title), ...(missing.length ? [`не запускалось: ${missing.join('; ')}`] : []),
-    ...['server', 'bot', 'web', 'android', 'infra'].filter((r) => !parts[r] || parts[r].endsWith('-local')).map((r) => (parts[r] ? `в ${r} есть незаписанные правки` : `нет папки ${r}`))];
+    ...[...PARTS, 'infra'].filter((r) => !parts[r] || parts[r].endsWith('-local')).map((r) => (parts[r] ? `в ${r} есть незаписанные правки` : `нет папки ${r}`))];
   const passed = why.length === 0;
   writeFileSync(`${out}.json`, `${JSON.stringify({ result: passed ? 'passed' : 'failed', at: new Date().toISOString(), parts, steps: steps.map(({ log, ...s }) => s) }, null, 1)}\n`);
   writeFileSync(`${out}.md`, `# Проверка перед выпуском: ${passed ? 'ПРОЙДЕНА' : 'НЕ ПРОЙДЕНА'}
