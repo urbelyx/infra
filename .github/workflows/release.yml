@@ -41,7 +41,7 @@ jobs:
           - { name: MAX недоступен, only: outage, key: outage }
           - { name: 'ядро лежит, база не отвечает', only: 'core-down,db-refuse,db-silent', key: down }
           - { name: бот не слышит жителей, only: silence, key: silence }
-          - { name: 'звонки СТЭК, опасность посреди наплыва', only: 'stek,danger', key: signals }
+          - { name: 'звонки СТЭК, опасность посреди наплыва', only: 'stek,stek-batch,danger', key: signals }
     services:
       postgres:
         image: postgres:16-alpine

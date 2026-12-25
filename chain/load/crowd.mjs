@@ -17,12 +17,14 @@ const LIMIT_SEC = num('LOAD_LIMIT_SEC', 900);
 const HOUSES = num('LOAD_HOUSES', 100);
 /**
  * Перезапуски посреди наплыва: «3:SIGTERM,10:SIGKILL,20:core:SIGKILL» — на какой секунде, кого (не названо — бота) и как остановить;
- * потом программа лежит LOAD_DOWN_SEC.
+ * потом программа лежит LOAD_DOWN_SEC. Вместо секунды «stuck»: как только бот отчаялся в каждом нажатии из LOAD_STUCK и пошёл дальше.
  */
 const RESTARTS = (process.env.LOAD_RESTARTS ?? '').split(',').filter(Boolean).map((x) => {
   const parts = x.split(':');
-  return { at: Number(parts[0]), who: parts.length > 2 ? parts[1] : 'bot', signal: parts.at(-1) };
+  return { at: parts[0] === 'stuck' ? 'stuck' : Number(parts[0]), who: parts.length > 2 ? parts[1] : 'bot', signal: parts.at(-1) };
 });
+/** Столько отказов подряд бот терпит на одном событии (STUCK_AFTER в src/polling.ts бота), прежде чем заняться остальными. */
+const GAVE_UP = 4;
 const DOWN_SEC = num('LOAD_DOWN_SEC', 3);
 /** Недоступность самого MAX: «10:180» — с какой секунды и на сколько секунд. */
 const [MAX_DOWN_AT, MAX_DOWN_SEC] = (process.env.LOAD_MAX_DOWN ?? '').split(':').map(Number);
@@ -66,6 +68,14 @@ function watchPanel(token) {
   return async () => { stop = true; await loop; return { ...spread(ms), отказов: errors }; };
 }
 
+/** Ядро отказало боту в каждом из этих нажатий столько раз, что бот их отложил. */
+async function givenUp(ids) {
+  for (const until = Date.now() + 300_000; !ids().every((id) => meter.brokenTimes(id) >= GAVE_UP); await sleep(200)) {
+    if (Date.now() > until) throw new Error('Бот так и не отложил нажатия, на которых ядро отвечает ошибкой');
+  }
+  await sleep(1000);
+}
+
 async function crowd() {
   const env = { DATABASE_URL: need('APP_DATABASE_URL') };
   const startedCore = async () => { const p = startCore(PORT); await up(`${core}/health`); return p; };
@@ -84,13 +94,16 @@ async function crowd() {
   meter.breakEvents((id) => residents.slice(0, STUCK).some((r) => id === `button:${r.sendId}`));
   const restarts = (async () => {
     for (const { at, who, signal } of RESTARTS) {
-      await sleep(Math.max(0, from + at * 1000 - Date.now()));
+      if (at === 'stuck') await givenUp(() => residents.slice(0, STUCK).map((r) => r.sendId ? `button:${r.sendId}` : null));
+      else await sleep(Math.max(0, from + at * 1000 - Date.now()));
       const t = Date.now();
+      const second = Math.round((t - from) / 1000);
       await stop(running[who], signal);
       const left = Math.round((Date.now() - t) / 100) / 10;
+      if (who === 'bot') meter.forgetTimes();
       await sleep(DOWN_SEC * 1000);
       running[who] = await (who === 'bot' ? bot() : startedCore());
-      step(`${who === 'bot' ? 'бот' : 'ядро'}: остановка (${signal}) на ${at}-й секунде, вышел за ${left} с, поднят через ${DOWN_SEC} с`);
+      step(`${who === 'bot' ? 'бот' : 'ядро'}: остановка (${signal}) на ${second}-й секунде, вышел за ${left} с, поднят через ${DOWN_SEC} с`);
     }
     meter.breakEvents(null);
   })();

@@ -14,12 +14,16 @@ export function startMeter({ port, target }) {
   const refused = {};
   /** Какие события жителей ядро «не осилит»: по номеру события. Нужно, чтобы проверить, что будет с ними дальше. */
   let broken = null;
+  /** Сколько раз «не осилено» каждое из них. */
+  const times = new Map();
   const agent = new Agent({ keepAlive: true });
   const { hostname, port: corePort } = new URL(target);
   const note = (req, what) => { refused[`${route(req)}: ${what}`] = (refused[`${route(req)}: ${what}`] ?? 0) + 1; };
   async function forward(req, res) {
     const body = broken && req.method === 'POST' && req.url === '/channel/events' ? await readBody(req) : null;
-    if (body && broken?.(JSON.parse(body).eventId)) {
+    const id = body && JSON.parse(body).eventId;
+    if (body && broken?.(id)) {
+      times.set(id, (times.get(id) ?? 0) + 1);
       note(req, '500 нарочно');
       return res.writeHead(500).end();
     }
@@ -49,6 +53,9 @@ export function startMeter({ port, target }) {
     report: () => ({ ...answers, отказы: refused }),
     /** Отвечать 500 на события, про которые what(номер) скажет «да»; null — ядро исправно. */
     breakEvents: (what) => { broken = what; },
+    brokenTimes: (id) => times.get(id) ?? 0,
+    /** Бот перезапущен и своих прежних попыток не помнит: счёт отказов тоже с начала. */
+    forgetTimes: () => times.clear(),
     stop: () => { server.closeAllConnections(); server.close(); agent.destroy(); },
   };
 }

@@ -17,8 +17,11 @@ const out = process.env.RELEASE_REPORT ?? '/tmp/urbelyx-release/report';
 const only = process.env.RELEASE_ONLY?.split(',');
 mkdirSync(dirname(out), { recursive: true });
 
-/** На какой секунде наплыва что останавливают: бот как при обновлении, бот при сбое, ядро при сбое. */
-const RESTARTS = '3:SIGTERM,12:SIGKILL,24:core:SIGKILL';
+/**
+ * На какой секунде наплыва что останавливают: бот как при обновлении, бот при сбое, ядро при сбое. Последним — снова бот, в самую тяжёлую минуту:
+ * он уже отложил события, которых ядро не осилило, и пошёл дальше.
+ */
+const RESTARTS = '3:SIGTERM,12:SIGKILL,24:core:SIGKILL,stuck:SIGKILL';
 /** Программы сборки: их точные коммиты попадают в отчёт. Первые три — на Node, собираются здесь. */
 const PARTS = ['server', 'bot', 'agent', 'web', 'android'];
 
@@ -48,6 +51,7 @@ const STEPS = [
   { code: 'db-silent', title: 'База минуту молчит: ядро не виснет, сообщения дошли', cmd: ['load/run-dbdown.sh'], env: { DB_FAIL: 'silent' } },
   { code: 'silence', title: 'Бот работает, а жителей не слышит: поправляется сам или об этом узнаёт диспетчер', cmd: ['silence/run-silence.sh'], report: 'SILENCE_REPORT' },
   { code: 'stek', title: 'Звонки СТЭК перестали читаться, а агент на связи: диспетчер узнаёт, звонки не теряются', cmd: ['stek/run-stek.sh'] },
+  { code: 'stek-batch', title: 'После простоя СТЭК приходит 497 звонков одного дома: тревога в другом доме их не ждёт', cmd: ['stek/run-batch.sh'] },
   { code: 'danger', title: 'Опасность посреди наплыва поверх истории за два года: памятка жителю и сигнал диспетчеру вовремя', cmd: ['load/run-danger.sh', '200', 'webhook'], report: 'DANGER_REPORT' },
 ];
 
