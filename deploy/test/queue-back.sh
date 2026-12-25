@@ -29,6 +29,14 @@ mkdir -p "$BACKUP_DIR"; before=$(files)
 leave_queue "$(env_get SERVER_IMAGE)" || fail "версия очередь знает, а возврат не прошёл"
 is "версия очередь знает: файла быть не должно" "$(files)" "$before"
 
+# Папку для списка не создать, а прежнюю версию ставят всё равно: сообщения на месте, чужой сигнал снят, аварийный идёт.
+# Ядро здесь не запускаем: выдуманные сообщения оно разобрало бы само.
+if (dc() { case "$1" in start) ;; *) docker compose --env-file .env -f compose.yaml "$@" ;; esac; }; BACKUP_DIR=/dev/null/net; leave_queue "$DB_IMAGE") 2>/dev/null; then fail "список не записан, а возврат прошёл"; fi
+leave_without_list 2>/dev/null
+is "сообщения ждут новую версию" "$(q "select string_agg(state, ' ' order by event_id) from channel.events where event_id like 'b-%'")" "stuck stuck held new new"
+is "чужой сигнал снят, аварийный нет" "$(q "select string_agg(kind || ' ' || (ended_at is null), ', ' order by kind) from core.signals where subject_id in ('$one', '$two')")" "emergency true, unparsed false"
+q "update core.signals set ended_at = null, end_reason = null where subject_id = '$one'"
+
 leave_queue "$DB_IMAGE" || fail "возврат не прошёл"
 list=$(find "$BACKUP_DIR" -name 'ne-razobrano-*' | sort | tail -1)
 [ -f "$list" ] || fail "файла с сообщениями нет"

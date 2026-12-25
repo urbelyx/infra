@@ -21,9 +21,10 @@ from channel.events e left join channel.residents r on r.org_id = e.org_id and r
 where e.state in ('new', 'stuck') order by e.urgent desc, coalesce(e.sent_at, e.received_at);
 select E'\nКонец списка.';"
 # Пустая причина неудачи значит «само не пробовать» (server: channel/repo/incoming.ts, recover).
+NO_UNPARSED_SQL="update core.signals set ended_at = now(), end_reason = 'version_back' where kind = 'unparsed' and ended_at is null;"
 TO_PEOPLE_SQL="begin;
 update channel.events set state = 'stuck', error = null, try_after = null where state in ('new', 'stuck');
-update core.signals set ended_at = now(), end_reason = 'version_back' where kind = 'unparsed' and ended_at is null;
+$NO_UNPARSED_SQL
 commit;"
 
 # leave_queue <образ, который сейчас поставят>. Образ очередь знает или её ещё нет в базе — ничего не делает.
@@ -44,4 +45,12 @@ leave_queue() {
   if [ "$waiting" = 0 ]; then rm -f "$list"; echo "Неразобранных сообщений нет" >&2; return 0; fi
   sed -i.raw "1s/.*/Сообщения жителей, которые программа записала, но не разобрала: $waiting. Прочитайте и заведите заявки сами./" "$list" && rm -f "$list.raw"
   echo "ВНИМАНИЕ: неразобранных сообщений жителей: $waiting. Отдайте диспетчеру: $list" >&2
+}
+
+# Список выписать не вышло (нет места, нет прав), а прежнюю версию ставят всё равно: новая не поднялась. Сами сообщения не трогаем, их разберёт
+# новая версия, когда вернётся. Чужой вид сигнала снимаем: иначе прежнее ядро перестало бы отправлять и аварийные.
+leave_without_list() {
+  dc stop server >&2 || true
+  psql_db urbelyx -c "$NO_UNPARSED_SQL" || echo "ВНИМАНИЕ: база не ответила. Прежняя версия может не отправлять уведомления: снимите в core.signals открытые unparsed" >&2
+  echo "ВНИМАНИЕ: неразобранные сообщения не выписаны. Они в базе: channel.events, state new и stuck" >&2
 }

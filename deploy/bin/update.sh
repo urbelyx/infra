@@ -27,7 +27,7 @@ if dc up -d && wait_health; then
 fi
 echo "Новая версия не поднялась — возвращаю $previous" >&2
 dc logs --tail 30 migrate server >&2 || true
-leave_queue "$previous" || echo "ВНИМАНИЕ: неразобранные сообщения не выписаны. Они в базе: channel.events, state new и stuck" >&2
+leave_queue "$previous" || leave_without_list
 env_set SERVER_IMAGE "$previous"
 env_set APP_VERSION "${previous##*:}"
 dc up -d server
