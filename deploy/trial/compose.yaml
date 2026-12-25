@@ -1,0 +1,60 @@
+# Отдельный тестовый экземпляр для прогона рабочего дня. К установке urbelyx-platform отношения не имеет:
+# своё имя проекта, своя база, свои фото и очереди, своя сеть без выхода наружу, ни одного открытого порта.
+# Действующих ключей здесь нет и передать их некуда: MAX и СТЭК поддельные и живут внутри этого же контейнера.
+# Запускать только через bin/trial.sh: он проверяет запас ресурсов, следит за сервером и всё за собой убирает.
+name: urbelyx-trial
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "2" }
+
+# Прогону процессор и диск достаются последним, а при нехватке памяти он останавливается первым.
+x-modest: &modest
+  restart: "no"
+  cpu_shares: 128
+  oom_score_adj: 900
+  networks: [inside]
+  security_opt: ["no-new-privileges:true"]
+  labels: { ru.urbelyx.trial: "yes" }
+  logging: *logging
+
+services:
+  db:
+    <<: *modest
+    image: urbelyx/trial-db:16
+    environment: { POSTGRES_PASSWORD: trial-only-not-secret }
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    command: ["postgres", "-c", "shared_buffers=96MB", "-c", "max_connections=60", "-c", "max_wal_size=512MB"]
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpus: 0.8
+    pids_limit: 120
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres -h 127.0.0.1"], interval: 3s, timeout: 3s, retries: 30 }
+
+  # Ядро, бот, поддельный MAX и выдуманные люди. Ядро и бот — те же файлы, что в проверяемых образах.
+  runner:
+    <<: *modest
+    image: ${TRIAL_IMAGE:?запускайте через bin/trial.sh}
+    environment:
+      TRIAL_LOADS: ${TRIAL_LOADS-10 50 100}
+      TRIAL_DAYS: ${TRIAL_DAYS-polling webhook}
+      DAY_ACCIDENT: ${DAY_ACCIDENT:-30}
+      DAY_OUTAGE: ${DAY_OUTAGE:-30}
+      DAY_BACKLOG: ${DAY_BACKLOG:-500}
+      DAY_CRASH: ${DAY_CRASH:-20}
+    mem_limit: 768m
+    memswap_limit: 768m
+    cpus: 1.0
+    pids_limit: 200
+    read_only: true
+    cap_drop: [ALL]
+    tmpfs: ["/tmp:size=128m,mode=1777"]
+    volumes: ["reports:/reports"]
+    depends_on: { db: { condition: service_healthy } }
+
+networks:
+  inside: { internal: true }
+
+volumes:
+  pgdata: { labels: { ru.urbelyx.trial: "yes" } }
+  reports: { labels: { ru.urbelyx.trial: "yes" } }
