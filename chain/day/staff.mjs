@@ -48,9 +48,9 @@ export function staffActions({ core, call, town }) {
 
   /** Действующая авария по заявке; null — её нет. */
   const danger = async (task) => (await call(d, 'GET', '/signals?scope=all')).items.find((x) => x.kind === 'emergency' && [task.id, task.emergencyGroup].includes(x.subjectId)) ?? null;
-  /** «Авария устранена», как в панели: с отметкой, какую опасность человек видел на карточке. */
+  /** «Авария устранена», как в панели: с составом опасностей, который человек видел на карточке. */
   const endDanger = (who, alarm, kinds) => call(who.token, 'POST', `/signals/${alarm.id}/resolve`, {
-    dangerAt: alarm.dangerAt ?? null, basis: 'Проверили на месте', ...(kinds && { dangers: alarm.dangers.filter((x) => kinds.includes(x.kind)).map((x) => x.id) }) });
+    dangersVersion: alarm.dangersVersion, basis: 'Проверили на месте', ...(kinds && { dangers: alarm.dangers.filter((x) => kinds.includes(x.kind)).map((x) => x.id) }) });
 
   /** Сдал работу по аварии: заявка выполнена, сигнал горит, принять нельзя, пока человек не отметит «Авария устранена». */
   async function closeDanger(check, id, { worker, chief }) {
