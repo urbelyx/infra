@@ -12,7 +12,7 @@ export const PANEL = [
   panel('П2-5', 'Отчёт отключённого неполный; диспетчер назначает проверку, но не принимает', 'reports', 'отчёт отключённого: видно, что неполный'),
   panel('П2-5а', 'Отчёт отключённого принимает начальник', 'reports', 'отчёт отключённого: начальник принимает'),
   panel('П2-C', 'Отчёт изменился: ошибка видна, решение само не повторяется', 'reports', 'отчёт успели изменить'),
-  panel('П3-A', '«Авария устранена» по старой карточке: отказ, решение заново по свежей', 'signals', 'авария устранена: сначала вопрос; назвали новую опасность'),
+  panel('П3-A', '«Авария устранена» по старой карточке: отказ, решение заново по свежей', 'signals', 'авария устранена: сначала вопрос; [5-C1] состав опасностей изменился'),
   panel('П3-D3', 'Несколько опасностей: отмечают закончившиеся, сигнал об остальных остаётся', 'signals', 'несколько опасностей: отметить закончившиеся'),
 ];
 
@@ -24,8 +24,8 @@ export const APP = [
   app('М2-5', 'Отчёт отключённого: причина и число полученных фото', 'core/network/TaskReportsApiTest', 'readsReportOfDisabledAuthorAndOlderAnswerWithoutIt'),
   app('М2-5а', 'То же на экране начальника', 'feature/work/ReportScreenTest', 'chiefSeesThatTheAuthorIsDisabledAndPhotosAreMissing'),
   app('М2-5б', 'Кнопки по отчёту только те, что разрешило ядро', 'feature/work/ReportScreenTest', 'buttonsComeOnlyFromTheServer'),
-  app('М3-A', 'С «Авария устранена» уходит отметка опасности, которую видел человек', 'core/network/SignalsApiTest', 'emergencyEndsWithTheDangerThePersonSaw'),
-  app('М3-Aа', 'Назвали новую опасность: вопрос «устранена?» снят, решать заново', 'feature/work/SignalScreenTest', 'newDangerTakesTheQuestionAway'),
+  app('М3-A', 'С «Авария устранена» уходит состав опасностей, который видел человек', 'core/network/SignalsApiTest', 'emergencyEndsWithTheDangerThePersonSaw'),
+  app('М3-Aа', 'Состав опасностей изменился: вопрос «устранена?» снят, решать заново', 'feature/work/SignalScreenTest', 'changedDangersTakeTheQuestionAway'),
   app('М3-D3', 'Несколько опасностей заканчиваются по одной', 'feature/work/SignalScreenTest', 'severalDangersEndOneByOne'),
 ];
 

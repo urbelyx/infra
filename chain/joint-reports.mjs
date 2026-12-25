@@ -50,7 +50,7 @@ export function reportChecks({ call, core, check, status }) {
     const early = await call(s.chief.token, 'POST', `/tasks/${t.id}/confirm`, {}).then(() => null, (e) => e);
     check('58: принять работу при действующей аварии нельзя', early?.status === 409 && /emergency_active/.test(early.body), early?.message);
     const g = await signal();
-    check('58: исполнитель аварию устранённой не отмечает', (await status(call(s.worker.token, 'POST', `/signals/${g.id}/resolve`, { dangerAt: g.dangerAt, dangers: g.dangers.map((x) => x.id), basis: 'Проверил на месте' }))) === 403);
+    check('58: исполнитель аварию устранённой не отмечает', (await status(call(s.worker.token, 'POST', `/signals/${g.id}/resolve`, { dangersVersion: g.dangersVersion, dangers: g.dangers.map((x) => x.id), basis: 'Проверил на месте' }))) === 403);
     return { ...t, signal };
   }
 

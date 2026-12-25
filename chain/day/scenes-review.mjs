@@ -47,13 +47,13 @@ export function reviewScenes({ book, people, staff, town, call }) {
       await staff.closeDanger(check, t.id, { worker: s.worker2, chief: s.chief });
       return `№${t.number}: сигнал поднимался дважды`;
     }),
-    scene('устаревшая карточка аварии', 'без отметки об опасности и по старой отметке сигнал не снять', async (check) => {
+    scene('устаревшая карточка аварии', 'без состава опасностей и по прежнему составу сигнал не снять', async (check) => {
       const t = await calledIn(staff.phoneCall('Садовая 2', 'ТЕЧЬ', 'пахнет газом, старая карточка'), 'звонок, старая карточка');
       const old = await alarm(t.id);
-      for (const how of ['resolve', 'dismiss']) check(`${how} без отметки`, await staff.status(call(d, 'POST', `/signals/${old.id}/${how}`, {})), 400);
-      for (const how of ['resolve', 'dismiss']) check(`${how} без основания`, await staff.status(call(d, 'POST', `/signals/${old.id}/${how}`, { dangerAt: old.dangerAt })), 400);
+      for (const how of ['resolve', 'dismiss']) check(`${how} без состава`, await staff.status(call(d, 'POST', `/signals/${old.id}/${how}`, {})), 400);
+      for (const how of ['resolve', 'dismiss']) check(`${how} без основания`, await staff.status(call(d, 'POST', `/signals/${old.id}/${how}`, { dangersVersion: old.dangersVersion })), 400);
       await edit(t.id, `${t.description}. Теперь сильно пахнет газом и на втором этаже`);
-      check('старая отметка', await staff.status(staff.endDanger(s.chief, old)), 409);
+      check('прежний состав', await staff.status(staff.endDanger(s.chief, old)), 409);
       check('авария действует', Boolean(await alarmOf(t.id)));
       return `№${t.number} под сигналом`;
     }),
