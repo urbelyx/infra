@@ -78,11 +78,31 @@ jobs:
       - name: Панель рядом с ядром
         working-directory: deploy
         run: |
-          bin/web-up.sh --build ../web-src
+          test/release-gate.sh
+          test/release-merge.sh
+          WITHOUT_RELEASE_CHECK="проверка самой установки" bin/web-up.sh --build ../web-src
           curl -fs http://127.0.0.1:8090/ | grep -q '<div id="root">'
           curl -fsI http://127.0.0.1:8090/ | grep -qi '^content-security-policy:'
           code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/api/me)
           [ "$code" = 401 ] || { echo "/api/me без входа вернул $code, ждали 401"; exit 1; }
+      - name: Ветка бота
+        id: botref
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          if git ls-remote --exit-code --heads https://github.com/urbelyx/bot.git "$BRANCH" >/dev/null; then
+            echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=develop" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v5
+        with:
+          repository: urbelyx/bot
+          ref: ${{ steps.botref.outputs.ref }}
+          path: bot-src
+      - name: Перезапуск бота не теряет место чтения MAX
+        working-directory: deploy
+        run: test/bot-state.sh ../bot-src
       - name: Журнал при ошибке
         if: failure()
         working-directory: deploy

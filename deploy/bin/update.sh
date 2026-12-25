@@ -1,6 +1,7 @@
 #!/bin/sh
 # Обновление ядра: копия базы → новый образ → миграции → запуск → проверка.
 # Не прошла проверка — возврат на прошлый образ (миграции только «добавляющие», прошлая версия с ними работает).
+# Нужен зелёный отчёт проверки перед выпуском: RELEASE_REPORT=<report.json> (README, «Проверка перед выпуском»).
 #   bin/update.sh --build <папка server> | --image <образ>
 . "$(dirname "$0")/lib.sh"
 
@@ -10,6 +11,7 @@ case "${1:-}" in
   *) echo "Использование: bin/update.sh --build <папка server> | --image <образ>" >&2; exit 2 ;;
 esac
 
+release_gate server "$image"
 previous=$(env_get SERVER_IMAGE)
 ensure_two_factor_key
 "$DEPLOY_DIR/bin/backup.sh" update
