@@ -26,6 +26,7 @@ const STEPS = [
   // Сначала сам измеритель: на заведомо плохих случаях он обязан показать ошибку, иначе его числам верить нельзя.
   { code: 'measure', title: 'Измеритель замечает пропажи, повторы и чужие сообщения', cmd: ['load/measure-check.mjs'] },
   { code: 'review-core', title: 'Сценарии независимых ревью: ядро', cmd: ['review/run-review.sh', 'core'] },
+  { code: 'review-bot', title: 'Сценарии независимых ревью: бот', cmd: ['review/run-review.sh', 'bot'] },
   { code: 'review-panel', title: 'Сценарии независимых ревью: панель', cmd: ['review/run-review.sh', 'panel'] },
   { code: 'review-app', title: 'Сценарии независимых ревью: приложение', cmd: ['review/run-review.sh', 'app'] },
   { code: 'chain', title: 'Цепочка заявки: житель, диспетчер, начальник, работник (панель и приложение)', cmd: ['run.sh'], env: { CHAIN_ONLY: 'chain' } },

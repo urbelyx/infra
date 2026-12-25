@@ -1,4 +1,4 @@
-// Общее для трёх частей проверки: переменные окружения и временный файл отчёта.
+// Общее для частей проверки: переменные окружения и временный файл отчёта.
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

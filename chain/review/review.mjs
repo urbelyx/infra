@@ -1,8 +1,8 @@
 // Постоянные тесты по сценариям независимых ревью: запускает их там, где они живут, и сверяет со списком.
-//   node review.mjs core|panel|app    ядро (server), панель (web), приложение (android) из папки CHAIN_SRC
+//   node review.mjs core|bot|panel|app    ядро (server), бот (bot), панель (web), приложение (android) из папки CHAIN_SRC
 import { blindSpots, judge } from './judge.mjs';
 
-const PARTS = { core: 'ядро', panel: 'панель', app: 'приложение' };
+const PARTS = { core: 'ядро', bot: 'бот', panel: 'панель', app: 'приложение' };
 const part = process.argv[2];
 if (!PARTS[part]) throw new Error(`Укажите часть: ${Object.keys(PARTS).join(', ')}`);
 
