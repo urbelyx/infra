@@ -35,6 +35,7 @@ const STEPS = [
   { code: 'chain', title: 'Цепочка заявки: житель, диспетчер, начальник, работник (панель и приложение)', cmd: ['run.sh'], env: { CHAIN_ONLY: 'chain' } },
   { code: 'shift', title: 'Контрольная смена: повторы, потерянные ответы, две организации', cmd: ['run.sh'], env: { CHAIN_ONLY: 'shift' } },
   { code: 'joint', title: 'Правила разных частей вместе', cmd: ['run-joint.sh'] },
+  { code: 'beta', title: 'Сценарии первой беты: ремонт переходит из Аварийной в ЖЭУ, чужое не видно и не меняется ни у одной роли', cmd: ['run-beta.sh'] },
   { code: 'day', title: 'Рабочий день целиком, MAX отдаёт события опросом', cmd: ['day/run-day.sh', 'polling'], report: 'DAY_REPORT' },
   // Второй день идёт поверх истории за два года: на пустой базе медленный экран не виден.
   { code: 'day-webhook', title: 'Рабочий день поверх истории за два года, MAX присылает события сам (webhook), все экраны открываются быстро', cmd: ['day/run-day.sh', 'webhook'], report: 'DAY_REPORT', env: { DAY_HISTORY: '50000' } },

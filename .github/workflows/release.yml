@@ -34,7 +34,7 @@ jobs:
         include:
           - { name: сценарии ревью и нагрузка, only: 'measure,review-core,review-bot,review-panel,load', key: core }
           - { name: приложение, only: review-app, key: app }
-          - { name: 'цепочка, смена, правила вместе', only: 'chain,shift,joint', key: chain }
+          - { name: 'цепочка, смена, правила вместе, сценарии беты', only: 'chain,shift,joint,beta', key: chain }
           - { name: рабочий день опросом, only: day, key: day }
           - { name: рабочий день поверх истории, only: day-webhook, key: day-webhook }
           - { name: перезапуски посреди наплыва, only: 'restart,restart-webhook', key: restart }
