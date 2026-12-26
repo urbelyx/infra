@@ -1,0 +1,6 @@
+#!/bin/sh
+# DATABASE_URL — суперпользователь ПУСТОЙ проверочной базы, CHAIN_SRC — папка, где лежат собранные server и web.
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+. "$here/../empty-base.sh"
+node "$here/shown.mjs"

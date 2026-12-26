@@ -2,3 +2,5 @@
 !.env.example
 backups/
 secrets/
+release-journal.txt
+trial-reports/

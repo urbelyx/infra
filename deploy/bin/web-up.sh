@@ -12,6 +12,7 @@ esac
 
 [ -n "$(dc ps -q server 2>/dev/null)" ] || { echo "Ядро не запущено — сначала bin/install.sh" >&2; exit 1; }
 
+release_gate web "$image"
 prev=$(env_get WEB_IMAGE)
 env_set WEB_IMAGE "$image"
 dc --profile web up -d --no-deps web

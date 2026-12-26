@@ -1,0 +1,159 @@
+name: Проверка перед выпуском
+
+# Всё целиком на точных коммитах (chain/release.mjs). Отчёт отсюда нужен deploy/bin/update.sh, bot-up.sh, agent-up.sh и web-up.sh.
+on:
+  # В черновике — на коммитах из chain/release-refs.
+  pull_request:
+    paths: ['chain/**', 'deploy/trial/**', 'deploy/bin/trial*.sh', '.github/workflows/release.yml']
+  workflow_dispatch:
+    inputs:
+      server: { description: 'Ветка или коммит server', default: develop }
+      bot: { description: 'Ветка или коммит bot', default: develop }
+      agent: { description: 'Ветка или коммит agent', default: develop }
+      web: { description: 'Ветка или коммит web', default: develop }
+      android: { description: 'Ветка или коммит android', default: develop }
+  schedule:
+    - cron: '0 21 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Части идут одновременно, каждая на своей машине и своей базе; ниже отчёты складываются в один.
+  part:
+    name: "Часть: ${{ matrix.name }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: сценарии ревью и нагрузка, only: 'measure,review-core,review-bot,review-panel,load', key: core }
+          - { name: приложение, only: review-app, key: app }
+          - { name: 'цепочка, смена, правила вместе, сценарии беты', only: 'chain,shift,joint,beta', key: chain }
+          - { name: рабочий день опросом, only: day, key: day }
+          - { name: рабочий день поверх истории, only: day-webhook, key: day-webhook }
+          - { name: перезапуски посреди наплыва, only: 'restart,restart-webhook', key: restart }
+          - { name: MAX недоступен, only: outage, key: outage }
+          - { name: 'ядро лежит, база не отвечает', only: 'core-down,db-refuse,db-silent', key: down }
+          - { name: бот не слышит жителей, only: silence, key: silence }
+          - { name: 'звонки СТЭК, опасность посреди наплыва', only: 'stek,stek-batch,danger', key: signals }
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: ci-only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:ci-only@localhost:5432/postgres
+      CHAIN_SRC: ${{ github.workspace }}/src
+      RELEASE_REPORT: ${{ github.workspace }}/report/report
+      RELEASE_ONLY: ${{ matrix.only }}
+      REF_server: ${{ inputs.server || 'develop' }}
+      REF_bot: ${{ inputs.bot || 'develop' }}
+      REF_agent: ${{ inputs.agent || 'develop' }}
+      REF_web: ${{ inputs.web || 'develop' }}
+      REF_android: ${{ inputs.android || 'develop' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: infra
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Взять проверяемые коммиты
+        run: |
+          mkdir -p "$CHAIN_SRC"
+          for r in server bot agent web android; do
+            ref=$(printenv "REF_$r")
+            if [ "$GITHUB_EVENT_NAME" = pull_request ]; then ref=$(sed -n "s/^$r=//p" infra/chain/release-refs); fi
+            git init -q "$CHAIN_SRC/$r"
+            git -C "$CHAIN_SRC/$r" fetch -q --depth 1 "https://github.com/urbelyx/$r.git" "$ref"
+            git -C "$CHAIN_SRC/$r" checkout -q FETCH_HEAD
+            echo "$r: $ref $(git -C "$CHAIN_SRC/$r" rev-parse --short=12 HEAD)"
+          done
+          for r in server bot agent web; do (cd "$CHAIN_SRC/$r" && npm ci); done
+          cd "$CHAIN_SRC/web" && npx playwright install --with-deps chromium
+      - name: Проверить
+        run: node infra/chain/release.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chast-${{ matrix.key }}
+          path: report
+
+  release:
+    name: Итог проверки перед выпуском
+    needs: part
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      RELEASE_REPORT: ${{ github.workspace }}/report/report
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: chast-*
+          path: chasti
+      - name: Сложить отчёты частей в один
+        run: node chain/release.mjs merge chasti
+      - name: Отчёт в сводку
+        if: always()
+        run: cat "$RELEASE_REPORT.md" >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: proverka-pered-vypuskom
+          path: |
+            report
+            chasti
+
+  trial:
+    name: Тестовый экземпляр одним файлом
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      REF_server: ${{ inputs.server || 'develop' }}
+      REF_bot: ${{ inputs.bot || 'develop' }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Собрать из тех же веток
+        run: |
+          for r in server bot; do
+            ref=$(printenv "REF_$r")
+            if [ "$GITHUB_EVENT_NAME" = pull_request ]; then ref=$(sed -n "s/^$r=//p" chain/release-refs); fi
+            git init -q "/tmp/src/$r"
+            git -C "/tmp/src/$r" fetch -q --depth 1 "https://github.com/urbelyx/$r.git" "$ref"
+            git -C "/tmp/src/$r" checkout -q FETCH_HEAD
+            tag=$(git -C "/tmp/src/$r" rev-parse --short=12 HEAD)
+            docker build -q -t "urbelyx/$r:$tag" "/tmp/src/$r"
+            echo "$r=urbelyx/$r:$tag" >> "$GITHUB_ENV"
+          done
+      - name: Упаковать
+        run: echo "image=$(deploy/bin/trial-build.sh "$server" "$bot" trial.tar.gz)" >> "$GITHUB_ENV"
+      - name: Короткий прогон с пределами, закрытой сетью и уборкой
+        # Сразу после сборки машина ещё загружена ею самой, поэтому порог старта здесь выше.
+        run: START_LOAD=4 TRIAL_DAYS=polling TRIAL_LOADS="10 50" WATCH_URL= KEEP_IMAGES=1 REPORTS="$PWD/trial-reports" deploy/bin/trial.sh run "$image"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: testovyi-ekzemplyar
+          path: |
+            trial.tar.gz
+            trial-reports
+          retention-days: 14
