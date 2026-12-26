@@ -1,6 +1,6 @@
 # Точные коммиты сборки, которую проверяет «Проверка перед выпуском» в черновике. Меняются вместе с составом сборки.
-server=598fe053f8816369675c0bc4f54dd072fb5736ee
+server=664eca797a791443be8b92d4b56d5c786fe7eed8
 bot=8bafaf78be2b8e552206ab03abfbaf7716715cf5
 agent=784c75bf3455f882ee50af858ab8d620ae78d296
-web=c895226b75f1224b7c0fc53648d3cb1023ccdb9a
-android=1d64b5cefe3befc35968a3fad14265a65abf86a9
+web=e5639a5355e9cf08dd0eecd8281a259fd4f42e02
+android=72838893dcfcf1f41423d832e077fad319e55b47
