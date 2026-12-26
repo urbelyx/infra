@@ -32,6 +32,9 @@ const LIMIT = { памятка: num('DANGER_MEMO_SEC', 15), сигнал: num('D
 const GIVE_UP_SEC = num('LOAD_LIMIT_SEC', 400);
 /** Столько сотрудников держат панель открытой и обновляют списки, как это делает она. */
 const STAFF = 20;
+/** Столько телефонов работников открыто: приложение само перечитывает список, как это делает WorkApp (раз в 20 секунд). */
+const PHONES = num('DANGER_PHONES', 30);
+const PHONE_EVERY_SEC = 20;
 const STREET = 'Тревожная';
 const TOKEN = 'danger-token';
 const SECRET = 'danger_secret_'.repeat(3);
@@ -64,6 +67,25 @@ function openPanels(tokens) {
     }
   });
   return async () => { on = false; await Promise.race([Promise.all(loops), sleep(12_000)]); return { ...spread(ms), отказов: errors }; };
+}
+
+/** Телефоны работников с открытым списком: каждый круг — сигналы, свои заявки и предложения. */
+function openPhones(people) {
+  let on = true;
+  const ms = [];
+  let errors = 0;
+  const loops = Array.from({ length: PHONES }, async (_, i) => {
+    const who = people[i % people.length];
+    await sleep(i * (PHONE_EVERY_SEC * 1000 / PHONES));
+    while (on) {
+      for (const path of ['/signals?scope=mine', `/tasks?assigneeId=${who.id}&status=assigned&status=in_progress&status=done&sort=due&limit=100`, '/me/offers']) {
+        const t = Date.now();
+        await call(who.token, 'GET', path).then(() => ms.push(Date.now() - t), () => { errors++; });
+      }
+      await sleep(PHONE_EVERY_SEC * 1000);
+    }
+  });
+  return async () => { on = false; await Promise.race([Promise.all(loops), sleep((PHONE_EVERY_SEC + 2) * 1000)]); return { телефонов: PHONES, ...spread(ms), отказов: errors }; };
 }
 
 /** Когда ядро впервые отдало диспетчеру аварийный сигнал: { номер заявки: время }. Просрочки и другие сигналы не в счёт. */
@@ -100,6 +122,8 @@ async function danger() {
   await startBot({ max, maxPort: PORT + 1, maxToken: TOKEN, core: meter.url, coreKey: town.botKey, webhook });
   const { resident } = startCast({ max, token: TOKEN, photos: null });
   const panels = openPanels([town.dispatcher.token, town.staff.chief.token, town.staff.director.token, town.staff.chief2.token]);
+  const { worker, worker2, worker3, worker4, duty, electrician, plumber1, plumber2 } = town.staff;
+  const phones = openPhones([worker, worker2, worker3, worker4, duty, electrician, plumber1, plumber2]);
   const signals = watchSignals(town.dispatcher.token);
 
   step(`${N} жителей пишут одновременно, способ: ${MODE}; ${DANGERS} сообщений об опасности, примерно каждые ${EVERY_SEC} с, вразнобой с часами ядра и панели`);
@@ -148,7 +172,7 @@ async function danger() {
   const report = {
     способ: MODE, жителей: N, историяЗаявок: HISTORY, опасностей: DANGERS, секунд: Math.round((Date.now() - from) / 1000),
     доЯдра: of('вЯдре'), памяткаЖителю: of('памятка'), сигналОтданДиспетчеру: of('сигнал'), сигналНаЭкране: of('экран'), номерЗаявки: of('номер'), разговорОкончен: of('конец'),
-    наплывПолучилНомер: got, событий: events, спискиВПанелях: await panels(), ответыЯдра: meter.report(),
+    наплывПолучилНомер: got, событий: events, спискиВПанелях: await panels(), спискиВТелефонах: await phones(), ответыЯдра: meter.report(),
   };
   process.stdout.write(`${JSON.stringify(report, null, 1)}\n`);
   if (process.env.DANGER_REPORT) writeFileSync(`${process.env.DANGER_REPORT}.json`, JSON.stringify({ report, list }, null, 1));
@@ -169,6 +193,7 @@ async function danger() {
   const { ошибокЯдра, безОтвета } = report.ответыЯдра;
   if (ошибокЯдра || безОтвета) bad.push(`ошибок ядра: ${ошибокЯдра}, без ответа: ${безОтвета}`);
   if (report.спискиВПанелях.отказов) bad.push(`списки в панелях не открылись: ${report.спискиВПанелях.отказов}`);
+  if (report.спискиВТелефонах.отказов) bad.push(`списки в телефонах не обновились: ${report.спискиВТелефонах.отказов}`);
   if (bad.length) throw new Error(bad.join('; '));
   process.stdout.write('Опасность посреди наплыва: пройдено\n');
 }
