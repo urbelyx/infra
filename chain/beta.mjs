@@ -1,7 +1,8 @@
-// Сценарии первой беты на настоящем ядре и выдуманных данных: передача одной заявки из Аварийной в ЖЭУ (beta-handover.mjs)
-// и действующие ограничения доступа по ролям (beta-access.mjs). Запуск — run-beta.sh или release.mjs. Только пустая проверочная база.
+// Сценарии первой беты на настоящем ядре и выдуманных данных: передача одной заявки из Аварийной в ЖЭУ (beta-handover.mjs),
+// действующие ограничения доступа по ролям (beta-access.mjs) и разные должности в двух службах (beta-positions.mjs). Запуск — run-beta.sh или release.mjs. Только пустая проверочная база.
 import { access } from './beta-access.mjs';
 import { handover } from './beta-handover.mjs';
+import { positions } from './beta-positions.mjs';
 import { main, need, startCore, step, up } from './programs.mjs';
 import { api, seed } from './seed.mjs';
 
@@ -25,6 +26,7 @@ await main(async () => {
   const other = await organization('Другая организация', 'alien');
   await handover({ call, core, check }, s);
   await access({ core, call, check }, s, other);
+  await positions({ call, check }, s);
   if (problems.length) throw new Error(`Не прошло: ${problems.length}`);
   process.stdout.write('Сценарии беты пройдены\n');
 }, () => {});
