@@ -1,0 +1,9 @@
+// Maven Central с машин GitHub нередко отвечает «слишком много запросов», и тесты даже не начинаются.
+// У Google то же хранилище, оно не отказывает: спрашиваем его первым, остальные источники на месте.
+gradle.settingsEvaluated { s ->
+    [s.pluginManagement.repositories, s.dependencyResolutionManagement.repositories].each { list ->
+        def mirror = list.maven { url = uri('https://maven-central.storage-download.googleapis.com/maven2/') }
+        list.remove(mirror)
+        list.addFirst(mirror)
+    }
+}

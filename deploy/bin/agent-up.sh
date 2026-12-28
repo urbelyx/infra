@@ -16,6 +16,7 @@ etc=${etc:-/opt/urbelyx-agent/etc}
 [ -f "$etc/agent.config.json" ] || { echo "В $etc нет agent.config.json — сначала положите туда настройки и ключи" >&2; exit 1; }
 [ -n "$(dc ps -q server 2>/dev/null)" ] || { echo "Ядро не запущено — сначала bin/install.sh" >&2; exit 1; }
 
+release_gate agent "$image"
 env_set AGENT_IMAGE "$image"
 env_set AGENT_ETC "$etc"
 dc --profile agent up -d agent
