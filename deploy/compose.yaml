@@ -130,7 +130,8 @@ services:
     profiles: ["gateway"]
     restart: unless-stopped
     environment:
-      GATEWAY_SITE: ${GATEWAY_SITE:-}
+      # Пустую строку Caddy принял бы за имя и не запустился: без имени отдаём порт.
+      GATEWAY_SITE: ${GATEWAY_SITE:-:8443}
       GATEWAY_AUTO_HTTPS: ${GATEWAY_AUTO_HTTPS:-off}
     volumes:
       - ./gateway/Caddyfile:/etc/caddy/Caddyfile:ro
