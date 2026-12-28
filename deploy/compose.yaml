@@ -69,6 +69,8 @@ services:
       APP_ANDROID_SIZE_BYTES: ${APP_ANDROID_SIZE_BYTES:-}
       APP_ANDROID_NOTES: ${APP_ANDROID_NOTES:-}
       MAX_BOT_URL: ${MAX_BOT_URL:-}
+      # Название программы в сообщениях сотрудникам. Пусто — Urbelyx.
+      BRAND_NAME: ${BRAND_NAME:-}
     volumes:
       - photos:/var/lib/urbelyx/photos
       - ${PUSH_FCM_KEY:-/dev/null}:/run/urbelyx/fcm.json:ro
@@ -105,6 +107,14 @@ services:
     restart: unless-stopped
     environment:
       CORE: server:3000
+      BRAND_NAME: ${BRAND_NAME:-}
+    # Рисунки сервера вместо встроенных. Нет папки, указанной в .env, — панель не запустится, а не заведёт пустую.
+    volumes:
+      - type: bind
+        source: ${BRAND_DIR:-/dev/null}
+        target: /own/brand
+        read_only: true
+        bind: { create_host_path: false }
     ports:
       - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8090}:8080"
     read_only: true

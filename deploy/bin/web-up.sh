@@ -12,6 +12,7 @@ esac
 
 [ -n "$(dc ps -q server 2>/dev/null)" ] || { echo "Ядро не запущено — сначала bin/install.sh" >&2; exit 1; }
 
+brand_check
 release_gate web "$image"
 prev=$(env_get WEB_IMAGE)
 env_set WEB_IMAGE "$image"
@@ -24,6 +25,7 @@ i=0
 while [ $i -lt 15 ]; do
   if curl -fs --noproxy '*' -o /dev/null "http://$bind:$port/" && curl -fs --noproxy '*' -o /dev/null "http://$bind:$port/api/health"; then
     echo "Панель отвечает: http://$bind:$port (образ $image)"
+    brand_seen "http://$bind:$port"
     exit 0
   fi
   i=$((i + 1)); sleep 2
