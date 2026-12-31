@@ -1,5 +1,5 @@
 # Шлюз для приложения снаружи: пропускает к ядру только запросы людей (приложение и панель).
-# Запросы агента подключений (/integration/* кроме свежести), бота (/channel/*) и помощника (/ai/requests*, /ai/house-batches*)
+# Запросы агента подключений (/integration/* кроме свежести), бота (/channel/*) и помощника (/ai/requests*, /ai/house-batches*, /ai/tasks)
 # снаружи закрыты: программы ходят к ядру внутри сети compose (server:3000), мимо шлюза.
 # Адрес клиента передаётся ядру в X-Forwarded-For; чужой X-Forwarded-For шлюз не принимает (trusted_proxies не задан).
 # Без GATEWAY_SITE — обычный http на 8443 (только для проверки на самом сервере).
@@ -29,7 +29,7 @@
 	}
 
 	@programs {
-		path /integration/* /channel/* /channel /ai/requests* /ai/house-batches*
+		path /integration/* /channel/* /channel /ai/requests* /ai/house-batches* /ai/tasks
 		not {
 			method GET
 			path /integration/status
