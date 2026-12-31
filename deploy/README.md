@@ -157,7 +157,7 @@ bin/restore.sh --undo urbelyx_before_<время>     # передумали: в
 
 ## Шлюз для приложения снаружи (профиль gateway)
 `docker compose --profile gateway up -d --no-deps gateway` — Caddy на `GATEWAY_BIND:GATEWAY_PORT` (по умолчанию `127.0.0.1:8443`), файл `gateway/Caddyfile`.
-- Пропускает к ядру запросы людей; `/integration/*` (кроме `GET /integration/status`), `/channel/*`, `/ai/requests*` и `/ai/house-batches*` закрыты (404) — агент, бот и помощник ходят внутри сети compose. Список сверяет с договором `test/gateway.mjs`.
+- Пропускает к ядру запросы людей; `/integration/*` (кроме `GET /integration/status`), `/channel/*`, `/ai/requests*`, `/ai/house-batches*` и `/ai/tasks` закрыты (404) — агент, бот и помощник ходят внутри сети compose. Список сверяет с договором `test/gateway.mjs`.
 - Правила читает только при запуске. После обновления этой папки перезапустить, иначе работает по старым: `docker compose --profile gateway up -d --no-deps --force-recreate gateway`.
 - Чужой `X-Forwarded-For` не принимает, свой передаёт ядру. Ядро верит ему только от сетей Docker (`TRUST_PROXY`), поэтому ограничение частоты и журнал входов видят настоящий адрес телефона.
 - Без `GATEWAY_SITE` — простой http на 127.0.0.1:8443, только для проверки на сервере.
