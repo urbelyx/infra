@@ -50,6 +50,33 @@ wait_health() {
   return 1
 }
 
+# Название и рисунки для людей (BRAND_NAME, BRAND_DIR). Проверка до запуска: при ошибке остаётся прежняя панель.
+BRAND_FILES="logo-dark.svg logo-light.svg mark-dark.svg favicon.svg icon.png"
+brand_check() {
+  name=$(env_get BRAND_NAME); dir=$(env_get BRAND_DIR)
+  [ -n "$name$dir" ] || return 0
+  [ -n "$name" ] && [ -n "$dir" ] || { echo "BRAND_NAME и BRAND_DIR задаются в .env вместе" >&2; return 1; }
+  # Те же знаки, что разрешает ядро (src/brand.ts).
+  rest=$(printf %s "$name" | LC_ALL=C tr -d 'A-Za-z0-9 .\200-\377-')
+  case "$name" in *«* | *»*) rest=« ;; esac
+  [ -z "$rest" ] || { echo "BRAND_NAME: только буквы, цифры, пробел, точка и дефис, без кавычек" >&2; return 1; }
+  case "$dir" in ./* | /*) ;; *) echo "BRAND_DIR начинается с ./ или с /" >&2; return 1 ;; esac
+  for f in $BRAND_FILES; do [ -s "$dir/$f" ] || { echo "Нет рисунка $dir/$f" >&2; return 1; }; done
+  # Панель работает учёткой без прав: рисунки должны читаться всем.
+  [ -z "$(find "$dir/" \( ! -perm -o=r -o -type d ! -perm -o=x \))" ] || { echo "Рисунки закрыты от панели: chmod -R a+rX $dir" >&2; return 1; }
+}
+# Что люди видят на самом деле. Только предупреждает: прежние образы этой настройки не знают, а вернуться на них можно всегда.
+brand_seen() {
+  name=$(env_get BRAND_NAME); dir=$(env_get BRAND_DIR)
+  [ -n "$name" ] || return 0
+  curl -fs --noproxy '*' "$1/" | grep -qF "<title>$name</title>" || echo "ВНИМАНИЕ: во вкладке панели не «$name» (прежний образ панели?)" >&2
+  curl -fs --noproxy '*' "$1/brand/logo-dark.svg" | cmp -s - "$dir/logo-dark.svg" || echo "ВНИМАНИЕ: логотип в панели не из $dir" >&2
+  core=$(dc exec -T server node -e 'import("/app/dist/brand.js").then((m) => console.log(m.brandName()))' 2>/dev/null) || core=
+  if [ "$core" = "$name" ]; then echo "Название: $name"; return 0; fi
+  if [ -z "$core" ]; then echo "ВНИМАНИЕ: этот образ ядра название из .env не знает, в его сообщениях оно прежнее" >&2; return 0; fi
+  echo "ВНИМАНИЕ: в сообщениях ядра ещё «$core». Перезапустите ядро: bin/update.sh --image $(env_get SERVER_IMAGE)" >&2
+}
+
 # Новую версию ставим только с зелёным отчётом проверки перед выпуском (chain/release.mjs) ровно об этом коммите.
 #   release_gate <server|bot|agent|web> <образ>    RELEASE_REPORT=<report.json> — где отчёт.
 # Возврат на образ, который уже стоял, отчёта не требует. Крайний случай — WITHOUT_RELEASE_CHECK="<причина>": причина останется в журнале.

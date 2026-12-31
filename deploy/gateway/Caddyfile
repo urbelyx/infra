@@ -1,6 +1,6 @@
 # Шлюз для приложения снаружи: пропускает к ядру только запросы людей (приложение и панель).
-# Запросы агента подключений (/integration/* кроме свежести) и бота (/channel/*) снаружи закрыты:
-# агент и бот ходят к ядру внутри сети compose (server:3000), мимо шлюза.
+# Запросы агента подключений (/integration/* кроме свежести), бота (/channel/*) и помощника (/ai/requests*, /ai/house-batches*)
+# снаружи закрыты: программы ходят к ядру внутри сети compose (server:3000), мимо шлюза.
 # Адрес клиента передаётся ядру в X-Forwarded-For; чужой X-Forwarded-For шлюз не принимает (trusted_proxies не задан).
 # Без GATEWAY_SITE — обычный http на 8443 (только для проверки на самом сервере).
 # С GATEWAY_SITE=<имя> и GATEWAY_AUTO_HTTPS=disable_redirects — TLS на 8443, сертификат Let's Encrypt
@@ -28,14 +28,14 @@
 		max_size 9MB
 	}
 
-	@agent {
-		path /integration/* /channel/* /channel
+	@programs {
+		path /integration/* /channel/* /channel /ai/requests* /ai/house-batches*
 		not {
 			method GET
 			path /integration/status
 		}
 	}
-	respond @agent `{"code":"not_found","message":"Не найдено"}` 404 {
+	respond @programs `{"code":"not_found","message":"Не найдено"}` 404 {
 		close
 	}
 

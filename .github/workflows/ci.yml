@@ -88,6 +88,14 @@ jobs:
           curl -fsI http://127.0.0.1:8090/ | grep -qi '^content-security-policy:'
           code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/api/me)
           [ "$code" = 401 ] || { echo "/api/me без входа вернул $code, ждали 401"; exit 1; }
+      - name: Название и рисунки сервера
+        working-directory: deploy
+        run: test/brand.sh
+      - name: Внешний шлюз закрывает запросы программ
+        working-directory: deploy
+        run: |
+          docker compose --env-file .env -f compose.yaml --profile gateway up -d --no-deps gateway
+          node test/gateway.mjs ../server-src
       - name: Ветка бота
         id: botref
         env:
