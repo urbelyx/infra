@@ -33,8 +33,14 @@ need(re.fullmatch(r'https://[A-Za-z0-9.-]+(:\d+)?/[A-Za-z0-9._/~-]*', url) is no
 sha = str(m.get('sha256', '')).lower()
 need(re.fullmatch(r'[0-9a-f]{64}', sha) is not None, 'sha256')
 size = m.get('sizeBytes'); need(isinstance(size, int) and size > 0, 'sizeBytes')
-notes = '; '.join(str(x) for x in m.get('changelog', []))[:500]
-notes = re.sub(r'[^0-9A-Za-zА-Яа-яЁё ,.;:?!()«»—–-]', ' ', notes).strip()
+# Приложение показывает каждую строку notes отдельным пунктом. Ядро берёт до 2000 знаков, поэтому лишнее
+# отбрасывается целыми пунктами. В .env перенос строки пишется как \n: в двойных кавычках compose его раскрывает.
+notes = []
+for item in m.get('changelog', []):
+    item = re.sub(r'[^0-9A-Za-zА-Яа-яЁё ,.;:?!()«»—–/-]', ' ', str(item)).strip()
+    if len('\n'.join([*notes, item])) > 2000: break
+    if item: notes.append(item)
+notes = '\\n'.join(notes)
 print(f'APP_ANDROID_LATEST_BUILD={code}')
 print(f'APP_ANDROID_LATEST_VERSION={version}')
 print(f'APP_ANDROID_MIN_BUILD={minimum or 0}')

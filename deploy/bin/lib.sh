@@ -10,7 +10,9 @@ env_get() { sed -n "s/^$1=//p" .env | tail -1; }
 # Заменить или добавить строку КЛЮЧ=значение в .env.
 env_set() {
   if grep -q "^$1=" .env; then
-    tmp=$(mktemp) && sed "s|^$1=.*|$1=$2|" .env > "$tmp" && cat "$tmp" > .env && rm -f "$tmp"
+    # Знаки \, & и | в значении для sed особые: без экранирования они испортили бы строку.
+    value=$(printf '%s' "$2" | sed 's/[\&|]/\\&/g')
+    tmp=$(mktemp) && sed "s|^$1=.*|$1=$value|" .env > "$tmp" && cat "$tmp" > .env && rm -f "$tmp"
   else
     printf '%s=%s\n' "$1" "$2" >> .env
   fi
