@@ -4,6 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { money } from './beta-money.mjs';
 import { need, step } from './programs.mjs';
 
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xda, 0, 4, 0, 0, 1, 0xff, 0xd9]);
@@ -16,7 +17,8 @@ const leaks = (text) => Object.entries(SECRET).filter(([, v]) => text.includes(v
 
 /** Кому открыто самое важное. Права берутся из договора, поэтому лишнее право, выданное там по ошибке, видно только отсюда. */
 const ONLY = {
-  'accounts.view': ['chief', 'director', 'dispatcher'], 'debts.view': ['director'], 'power.manage': ['director'], 'readings.manage': ['director'],
+  'accounts.view': ['chief', 'director', 'dispatcher'], 'debts.view': ['director'], 'charges.view': ['director'], 'payments.view': ['director'],
+  'receipts.view': ['director'], 'power.manage': ['director'], 'readings.manage': ['director'],
   'journal.view': ['admin', 'chief', 'director', 'personnel'], 'tasks.assign': ['chief', 'dispatcher', 'master'], 'tasks.confirm': ['chief'],
   'tasks.cancel': ['chief', 'dispatcher'], 'tasks.handover': ['chief', 'dispatcher'], 'people.appoint': ['admin', 'personnel'],
   'people.manage': ['admin', 'chief', 'personnel'], 'people.privileged': ['admin'], 'settings.manage': ['admin'],
@@ -180,5 +182,9 @@ export async function access({ core, call, check }, s, other) {
   }
   const card = JSON.stringify(await call(s.chief.token, 'GET', `/accounts/${account.id}`));
   check('начальник службы, где стоит дом, видит карточку жителя', leaks(card).includes('payer') && leaks(card).includes('payerPhone'));
+  await money({ call, check, push, request }, {
+    account, house: s.house, reads, director,
+    staff: [['исполнитель', s.worker], ['мастер', master], ['начальник', { ...s.chief, seesCard: true }], ['диспетчер', { ...s.dispatcher, seesCard: true }], ['кадры', hr], ['администратор', admin]],
+  });
   step(`проверено действий ядра: ${closed.length}`);
 }
