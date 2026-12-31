@@ -190,6 +190,8 @@ services:
       AI_TIMEOUT_MS: ${AI_TIMEOUT_MS:-19000}
       AI_PARALLEL: ${AI_PARALLEL:-4}
       AI_JSON_MODE: ${AI_JSON_MODE:-1}
+      # Подсказки вида работ в заявках: 1 — включены. Одной галочки организации мало, пока точность не измерена.
+      AI_SUGGEST: ${AI_SUGGEST:-0}
     read_only: true
     depends_on:
       server: { condition: service_healthy }

@@ -158,7 +158,7 @@ bin/restore.sh --undo urbelyx_before_<время>     # передумали: в
 
 ## Шлюз для приложения снаружи (профиль gateway)
 `docker compose --profile gateway up -d --no-deps gateway` — Caddy на `GATEWAY_BIND:GATEWAY_PORT` (по умолчанию `127.0.0.1:8443`), файл `gateway/Caddyfile`.
-- Пропускает к ядру запросы людей; `/integration/*` (кроме `GET /integration/status`), `/channel/*`, `/ai/requests*`, `/ai/house-batches*` и `/ai/tasks` закрыты (404) — агент, бот и помощник ходят внутри сети compose. Список сверяет с договором `test/gateway.mjs`.
+- Пропускает к ядру запросы людей; `/integration/*` (кроме `GET /integration/status`), `/channel/*`, `/ai/requests*`, `/ai/house-batches*`, `/ai/tasks`, `/ai/usage` и `/ai/balance` закрыты (404) — агент, бот и помощник ходят внутри сети compose. Список сверяет с договором `test/gateway.mjs`.
 - Правила читает только при запуске. После обновления этой папки перезапустить, иначе работает по старым: `docker compose --profile gateway up -d --no-deps --force-recreate gateway`.
 - Чужой `X-Forwarded-For` не принимает, свой передаёт ядру. Ядро верит ему только от сетей Docker (`TRUST_PROXY`), поэтому ограничение частоты и журнал входов видят настоящий адрес телефона.
 - Без `GATEWAY_SITE` — простой http на 127.0.0.1:8443, только для проверки на сервере.
@@ -180,7 +180,7 @@ bin/restore.sh --undo urbelyx_before_<время>     # передумали: в
 
 **Когда жителей не слышно.** Бот раз в минуту проверяет подписку MAX и, при вебхуке, свой внешний адрес: посылает через него событие самому себе. Поэтому адрес из `MAX_WEBHOOK_URL` должен открываться и с самого сервера. Подписку, которую MAX снял после восьми часов без ответа, бот возвращает сам. Не слышно дольше пяти минут — диспетчер видит в панели «Сообщения из MAX не приходят», причина в журнале: `docker compose --profile bot logs bot`.
 
-Помощник (ИИ) для разбора текста жителей: в `.env` — `AI_CORE_KEY` (`bin/agent-key.sh issue <орг> "Помощник" assistant`), `AI_URL`, `AI_KEY`, `AI_MODEL`; запуск `bin/ai-up.sh --build <папка ai>`. Работает только при галочке организации `residentAi`; нет ответа за 12 с — бот отвечает по правилам.
+Помощник (ИИ) для разбора текста жителей: в `.env` — `AI_CORE_KEY` (`bin/agent-key.sh issue <орг> "Помощник" assistant`), `AI_URL`, `AI_KEY`, `AI_MODEL`; запуск `bin/ai-up.sh --build <папка ai>`. Подсказки вида работ — отдельно: `AI_SUGGEST=1` и галочка `aiSuggestions`. Разбор текста работает только при галочке `residentAi`; нет ответа за 12 с — бот отвечает по правилам.
 
 ## Вход в панель из локальной сети по имени (профиль lan)
 Caddy на адресе сервера в локальной сети, порты 80/443, сертификат своим центром (`tls internal`), всё передаётся панели.
