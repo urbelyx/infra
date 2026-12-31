@@ -52,5 +52,5 @@ export async function seed({ call, serverDir, databaseUrl, name = 'Провер�
     items: [{ externalId: 'h1', address: { text: 'ул. Выдуманная, 15', street: 'Выдуманная', number: '15' }, active: true }],
   });
   const house = (await call(admin, 'GET', `/houses?q=${encodeURIComponent('Выдуманная')}`)).items[0];
-  return { orgId, admin, dispatcher, chief, worker, area, wt, house, person, agentKey, botKey: key('messenger') };
+  return { orgId, admin, dispatcher, chief, worker, area, wt, house, person, agentKey, botKey: key('messenger'), aiKey: key('assistant') };
 }
