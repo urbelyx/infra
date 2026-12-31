@@ -133,6 +133,9 @@ services:
       # Пустую строку Caddy принял бы за имя и не запустился: без имени отдаём порт.
       GATEWAY_SITE: ${GATEWAY_SITE:-:8443}
       GATEWAY_AUTO_HTTPS: ${GATEWAY_AUTO_HTTPS:-off}
+      # Сертификат выпускает и продлевает сам шлюз. Приветствие TLS с ключом ML-KEM (в Go с 1.24) длиннее обычного, и ответ Let's Encrypt
+      # на него до 207 не доходил. Без этой строки сертификат не продлится, и приложение снаружи перестанет подключаться.
+      GODEBUG: tlsmlkem=0
     volumes:
       - ./gateway/Caddyfile:/etc/caddy/Caddyfile:ro
       - gateway-data:/data
