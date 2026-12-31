@@ -60,8 +60,11 @@ export async function main(check, onStop) {
     process.stderr.write(`Разрыв: ${e.stack}\n`);
     code = 1;
   } finally {
+    const gone = children.filter((c) => c.exitCode === null && c.signalCode === null).map((c) => new Promise((go) => c.once('exit', go)));
     for (const c of children) try { process.kill(-c.pid, 'SIGTERM'); } catch { /* уже завершился */ }
     onStop();
+    // При остановке бот дописывает своё состояние: папку убираем, когда он вышел, иначе удаление падает на свежем файле.
+    await Promise.race([Promise.all(gone), sleep(10_000)]);
     rmSync(botState, { recursive: true, force: true });
   }
   setTimeout(() => process.exit(code), 500);
