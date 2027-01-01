@@ -78,6 +78,7 @@ services:
       - "${SERVER_BIND:-127.0.0.1}:${SERVER_PORT:-3100}:3000"
     depends_on:
       migrate: { condition: service_completed_successfully }
+    # Исправно — значит и база отвечает: без неё /health отдаёт 503 (с договора 0.70.0). Неисправное ядро Docker сам не перезапускает, только показывает.
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/health >/dev/null || exit 1"]
       interval: 10s
@@ -107,6 +108,9 @@ services:
     restart: unless-stopped
     environment:
       CORE: server:3000
+      # Вход из локальной сети (lan) стоит перед панелью и называет ей адрес компьютера. Панель верит этому только от сети Docker.
+      # Без этого ядро видело бы все рабочие места ИРКЦ как один адрес, и предел частоты был бы у них общий.
+      LAN_PROXY: ${LAN_PROXY:-172.16.0.0/12}
       BRAND_NAME: ${BRAND_NAME:-}
     # Рисунки сервера вместо встроенных. Нет папки, указанной в .env, — панель не запустится, а не заведёт пустую.
     volumes:

@@ -25,6 +25,11 @@ if dc up -d && wait_health; then
   echo "Обновлено: $previous → $image"
   exit 0
 fi
+# Прежней версии лежащая база не поможет, а возврат спрятал бы настоящую причину.
+if [ "${HEALTH:-}" = no_db ]; then
+  echo "Новая версия $image стоит и ждёт базу: возвращать прежнюю незачем. Поднимите базу и проверьте: bin/status.sh" >&2
+  exit 1
+fi
 echo "Новая версия не поднялась — возвращаю $previous" >&2
 dc logs --tail 30 migrate server >&2 || true
 leave_queue "$previous" || leave_without_list
