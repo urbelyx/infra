@@ -20,9 +20,11 @@ if wait_health 2>/dev/null; then fail "ядро без базы принято �
 [ "$HEALTH" = no_db ] || fail "лежащая база принята за плохую версию ($HEALTH)"
 [ "$(started)" = "$up" ] || fail "ядро без базы перезапустилось"
 
+# Без базы ядро начинает отвечать не сразу: при запуске оно дважды до 15 секунд ищет её (server, src/main.ts).
+HEALTH_TRIES=20
 echo '{"version": "9.8.7", "versionCode": 987, "minimumBuild": 1, "sizeBytes": 1, "sha256": "'"$(printf 'a%.0s' $(seq 64))"'", "downloadUrl": "https://example.test/a.apk"}' > "$manifest"
 if bin/app-version.sh --manifest-stdin < "$manifest" > "$log" 2>&1; then fail "app-version.sh не заметил, что базы нет"; fi
-[ "$(env_get APP_ANDROID_LATEST_BUILD)" = 987 ] || fail "app-version.sh вернул прежние значения из-за лежащей базы"
+[ "$(env_get APP_ANDROID_LATEST_BUILD)" = 987 ] || { cat "$log" >&2; dc logs --tail 20 server >&2; fail "app-version.sh вернул прежние значения из-за лежащей базы"; }
 dc start db >/dev/null 2>&1
 HEALTH_TRIES=30 wait_health >/dev/null || fail "база вернулась, а ядро её не видит"
 
