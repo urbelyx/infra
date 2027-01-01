@@ -60,6 +60,12 @@ jobs:
       - name: Ядро останавливается само, пока бот ждёт сообщений
         working-directory: deploy
         run: test/stop.sh
+      - name: База не отвечает — исправное ядро не откатывается
+        working-directory: deploy
+        run: test/no-db.sh
+      - name: Сторож зовёт и не молчит
+        working-directory: deploy
+        run: test/watch.sh
       - name: Копии, учебное и настоящее восстановление, срок хранения
         working-directory: deploy
         run: test/backup.sh
@@ -94,6 +100,11 @@ jobs:
           curl -fsI http://127.0.0.1:8090/ | grep -qi '^content-security-policy:'
           code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/api/me)
           [ "$code" = 401 ] || { echo "/api/me без входа вернул $code, ждали 401"; exit 1; }
+      - name: Ядро видит адрес каждого рабочего места, а не один общий
+        working-directory: deploy
+        run: |
+          image() { docker inspect -f '{{.Config.Image}}' "$(docker compose --env-file .env -f compose.yaml --profile web ps -q "$1")"; }
+          test/lan-address.sh "$(image web)" "$(image server)"
       - name: Название и рисунки сервера
         working-directory: deploy
         run: test/brand.sh

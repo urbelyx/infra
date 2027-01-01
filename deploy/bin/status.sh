@@ -1,5 +1,5 @@
 #!/bin/sh
-# Что запущено, отвечает ли ядро, в порядке ли копии.
+# Что запущено, отвечает ли ядро и как быстро, хватает ли диска, в порядке ли копии.
 . "$(dirname "$0")/lib.sh"
 . "$DEPLOY_DIR/bin/backup-lib.sh"
 dc ps
@@ -29,4 +29,16 @@ if [ -d "$BACKUP_DIR" ]; then
   echo "Свободно на диске: $(human_kb "$free")"
   [ "$free" -ge $((MIN_FREE_GB * 2 * 1048576)) ] || echo "  ВНИМАНИЕ: место кончается, копии скоро остановятся"
 fi
+# Диск, на котором лежат база, фото и журналы: кончится он — остановится всё.
+root=$(docker info -f '{{.DockerRootDir}}')
+used=$(df -Pk "$root" 2>/dev/null | awk 'NR==2 {print $5 + 0}')
+if [ -n "$used" ]; then
+  echo "Диск платформы: занят на $used %, свободно $(human_kb "$(free_kb "$root")")"
+  [ "$used" -lt 85 ] || echo "  ВНИМАНИЕ: место на диске платформы кончается"
+else
+  echo "Диск платформы: нет данных ($root не читается)"
+fi
+# Ядро пишет этот отчёт раз в пять минут (src/http/traffic.ts).
+report=$(dc logs --no-log-prefix --since 11m server 2>/dev/null | grep '^Запросы за ' | tail -1) || true
+echo "${report:-Запросы: отчёта ещё нет (ядро запущено недавно или прежней версии)}"
 wait_health

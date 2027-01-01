@@ -57,6 +57,10 @@ if wait_health; then
   echo "Версия приложения в ядре:"; show
   exit 0
 fi
+if [ "$HEALTH" = no_db ]; then
+  echo "Версия приложения записана, но база не работает. Поднимите её и проверьте: bin/status.sh" >&2
+  exit 1
+fi
 echo "Ядро не ответило — возвращаю прежние значения" >&2
 while IFS= read -r line; do env_set "${line%%=*}" "${line#*=}"; done < "$manifest.old"
 dc up -d --no-deps server

@@ -27,7 +27,7 @@ bind=$(env_get LAN_BIND)
 port=$(env_get LAN_HTTPS_PORT); port=${port:-443}
 i=0
 while [ $i -lt 15 ]; do
-  if curl -fsk --noproxy '*' -o /dev/null "https://$bind:$port/" && curl -fsk --noproxy '*' -o /dev/null "https://$bind:$port/api/health"; then
+  if curl -fsk --noproxy '*' -o /dev/null "https://$bind:$port/" && reaches_core "https://$bind:$port/api/health"; then
     echo "Вход из локальной сети отвечает: https://$bind:$port"
     exit 0
   fi

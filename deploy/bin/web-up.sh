@@ -23,7 +23,7 @@ bind=$(env_get WEB_BIND); bind=${bind:-127.0.0.1}
 port=$(env_get WEB_PORT); port=${port:-8090}
 i=0
 while [ $i -lt 15 ]; do
-  if curl -fs --noproxy '*' -o /dev/null "http://$bind:$port/" && curl -fs --noproxy '*' -o /dev/null "http://$bind:$port/api/health"; then
+  if curl -fs --noproxy '*' -o /dev/null "http://$bind:$port/" && reaches_core "http://$bind:$port/api/health"; then
     echo "Панель отвечает: http://$bind:$port (образ $image)"
     brand_seen "http://$bind:$port"
     exit 0

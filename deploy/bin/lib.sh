@@ -38,19 +38,34 @@ build_image() {
   echo "urbelyx/$name:$sha"
 }
 
-# Ждать ответа /health ядра до 60 секунд.
+# Что с ядром: ok — работает вместе с базой; no_db — запущено, но базы не видит; down — не отвечает.
+# С договора 0.70.0 ядро без базы отвечает кодом 503, прежние версии — кодом 200 и словом degraded. Понимаем оба.
+core_state() {
+  said=$(dc exec -T server wget -qO- http://127.0.0.1:3000/health 2>&1) || true
+  case "$said" in *'"status":"ok"'*) echo ok ;; *'"degraded"'* | *' 503 '*) echo no_db ;; *) echo down ;; esac
+}
+db_works() { dc exec -T db pg_isready -q -U postgres -d urbelyx >/dev/null 2>&1; }
+
+# Ждать, пока ядро заработает, до 60 секунд. Итог — в HEALTH: ok, down (виновата сама версия) или no_db (лежит база, версия ни при чём).
 wait_health() {
   url="http://$(env_get SERVER_BIND | sed 's/^0\.0\.0\.0$/127.0.0.1/'):$(env_get SERVER_PORT)/health"
   i=0
-  while [ $i -lt 30 ]; do
-    if dc exec -T server wget -qO- http://127.0.0.1:3000/health >/dev/null 2>&1; then
-      echo "Ядро отвечает ($url)"; return 0
-    fi
+  while [ $i -lt "${HEALTH_TRIES:-30}" ]; do
+    HEALTH=$(core_state)
+    if [ "$HEALTH" = ok ]; then echo "Ядро отвечает ($url)"; return 0; fi
     i=$((i + 1)); sleep 2
   done
-  echo "Ядро не ответило за 60 секунд" >&2
+  if [ "$HEALTH" = no_db ] && ! db_works; then
+    echo "Ядро запущено, но не работает база. Смотрите: docker compose logs db" >&2
+    return 1
+  fi
+  [ "$HEALTH" = down ] && echo "Ядро не ответило за 60 секунд" >&2 || echo "База работает, а ядро её не видит" >&2
+  HEALTH=down
   return 1
 }
+
+# Дошёл ли запрос до ядра по этому адресу. Ответ ядра без базы тоже годится: панель и вход здесь ни при чём, возвращать их не нужно.
+reaches_core() { curl -sk --noproxy '*' -m 8 "$1" | grep -q '"status"'; }
 
 # Название и рисунки для людей (BRAND_NAME, BRAND_DIR). Проверка до запуска: при ошибке остаётся прежняя панель.
 BRAND_FILES="logo-dark.svg logo-light.svg mark-dark.svg favicon.svg icon.png"
